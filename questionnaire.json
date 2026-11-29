@@ -456,6 +456,7 @@
           "key": "f6_obstacles_reperes",
           "type": "multi",
           "l": "Obstacles repérés à l'installation",
+          "facultatif": true,
           "aide": "Facultatif. Un obstacle hors trajectoire n'est pas un quasi-incident.",
           "options": [
             { "v": "ligne-electrique", "l": "Ligne électrique" },
@@ -730,6 +731,7 @@
           "key": "f13_maitrisable",
           "type": "single",
           "l": "Maîtrisable par l'ESAM",
+          "sansObjetSi": { "key": "f13_levier", "eq": "rien" },
           "options": [
             { "v": "oui", "l": "Oui" },
             { "v": "en-partie", "l": "En partie" },

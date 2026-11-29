@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../js/model.js';
 import { filterFiches, years, ficheResume, norm } from '../js/history.js';
-import { computeStats, parMois } from '../js/stats.js';
+import { computeStats } from '../js/stats.js';
 import { loadQ, sampleFiche } from './helpers.js';
 
 var q = loadQ();
@@ -63,18 +63,6 @@ test('indicateurs : bases de calcul limitées aux fiches renseignées', () => {
   assert.equal(k.gain.detail, '1 sur 1 estimés');
   // Sans aucune estimation du gain de temps : indicateur absent
   assert.ok(!computeStats(q, [list[2]]).kpis.some((x) => x.id === 'gain'));
-});
-
-test('debriefs par mois, mois vides compris', () => {
-  var m = parMois([mk('2025-11-03'), mk('2026-01-20'), mk('2026-01-21')]);
-  assert.deepEqual(
-    m.map((x) => [x.mois, x.n]),
-    [
-      ['2025-11', 1],
-      ['2025-12', 0],
-      ['2026-01', 2]
-    ]
-  );
 });
 
 test('détail par question : choix, nombres, grilles, quasi-incidents, réponses masquées ignorées', () => {

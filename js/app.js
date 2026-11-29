@@ -1,16 +1,17 @@
 /* Point d'entrée : chargement du questionnaire, écrans (accueil et historique, consultation, rôle, à chaud, phases à
- * froid, note, statistiques, synchronisation), navigation par l'adresse (#/...), enregistrement automatique, import de
- * notes Obsidian, synchronisation en ligne quand elle est activée. */
+ * froid, note, tableau de bord, synchronisation), navigation par l'adresse (#/...), enregistrement automatique, import
+ * de notes Obsidian, synchronisation en ligne quand elle est activée. */
 import * as M from './model.js';
 import * as store from './store.js';
 import { toMarkdown, fileName } from './markdown.js';
 import { copyText, download, share } from './exporter.js';
 import { renderEntete, renderQuestion, renderRemarks, confirmButton, fillPosition } from './form.js';
-import { $, h, hm, dateTime, toast } from './util.js';
+import { $, h, hm, dateTime, toast, choice } from './util.js';
 import { APP_VERSION } from './version.js';
+import { CHOIX_ROLE } from './config.js';
 import { filterFiches, years, ficheResume, ETATS } from './history.js';
-import { computeStats } from './stats.js';
-import { aVerifier } from './coherence.js';
+import { douzeDerniersMois } from './tendances.js';
+import { tableau } from './tableau.js';
 import { readNote, decision } from './importer.js';
 import { noteNodes } from './view.js';
 import * as cloud from './cloud.js';
@@ -53,6 +54,16 @@ function initTheme() {
 /* ---------- Rôle courant (par fiche, le temps de la session) ---------- */
 
 var ROLES = 'esam-debrief-roles';
+var CHOIX = 'esam-debrief-choix-role';
+
+/** Choix du rôle proposé ? Réglage de js/config.js (CHOIX_ROLE), qu'un appareil peut forcer (« 1 » ou « 0 »). */
+function choixRole() {
+  try {
+    var v = localStorage.getItem(CHOIX);
+    if (v === '1' || v === '0') return v === '1';
+  } catch (e) {}
+  return CHOIX_ROLE;
+}
 function roles() {
   try {
     return JSON.parse(sessionStorage.getItem(ROLES) || '{}');
@@ -119,21 +130,25 @@ var ctx = {
     return cur;
   },
   role: function () {
-    return (cur && roleOf(cur.debrief_id)) || 'pilote';
+    return (choixRole() && cur && roleOf(cur.debrief_id)) || 'pilote';
   },
+  choixRole: choixRole,
   readOnly: function () {
     return ctx.role() !== 'pilote';
   },
   commit: commit,
   // Lien d'un bandeau vers une question d'une autre phase (F9 vers C2)
-  goQuestion: function (phaseId, qid) {
-    focusQuestion = qid;
-    flush().then(function () {
-      var base = '#/f/' + encodeURIComponent(cur.debrief_id);
-      go(phaseId === 'chaud' ? base + '/chaud' : base + '/p/' + phaseId);
-    });
-  }
+  goQuestion: goQuestion
 };
+
+/** Ouvre la phase d'une question et la montre (bandeau F9 vers C2, liste « Reste à faire »). */
+function goQuestion(phaseId, qid) {
+  focusQuestion = qid;
+  flush().then(function () {
+    var base = '#/f/' + encodeURIComponent(cur.debrief_id);
+    go(phaseId === 'chaud' ? base + '/chaud' : base + '/p/' + phaseId);
+  });
+}
 var focusQuestion = null; // question à montrer à l'arrivée sur l'écran suivant
 
 /** Fait défiler jusqu'à la question demandée par un lien de bandeau, et y place le focus. */
@@ -179,9 +194,14 @@ function route() {
     if (seq !== navSeq) return;
     if (!f) return go('#/');
     cur = f;
-    if (view === 'role') return roleScreen();
     if (view === 'voir') return viewScreen();
-    if (!roleOf(id)) return go('#/f/' + encodeURIComponent(id) + '/role');
+    if (!choixRole()) {
+      // Sans choix du rôle : l'adresse « /role » (anciens liens) mène droit à la saisie, sans rester dans l'historique
+      if (view === 'role') return location.replace('#/f/' + encodeURIComponent(id) + resumeLink());
+    } else {
+      if (view === 'role') return roleScreen();
+      if (!roleOf(id)) return go('#/f/' + encodeURIComponent(id) + '/role');
+    }
     if (view === 'chaud') return hotScreen();
     if (view === 'export') return exportScreen();
     return phaseScreen(phase);
@@ -221,26 +241,6 @@ function saveFiltres(f) {
   } catch (e) {}
 }
 
-/** Rangée de pastilles à choix unique (filtres) : options [{ v, l }], attribut data-<nom>. */
-function choice(name, label, options, get, set) {
-  var lid = 'lbl-' + name;
-  var box = h('div', { class: 'chips small', role: 'group', 'aria-labelledby': lid, id: 'f-' + name });
-  function draw() {
-    box.textContent = '';
-    options.forEach(function (o) {
-      var attrs = { type: 'button', class: 'chip', 'aria-pressed': get() === o.v ? 'true' : 'false' };
-      attrs['data-' + name] = o.v;
-      attrs.onclick = function () {
-        set(o.v);
-        draw();
-      };
-      box.appendChild(h('button', attrs, o.l));
-    });
-  }
-  draw();
-  return h('div', { class: 'f' }, h('p', { class: 'f-l', id: lid }, label), box);
-}
-
 function ficheCard(f) {
   var id = f.debrief_id;
   var del = confirmButton('Supprimer', 'Confirmer la suppression', function () {
@@ -252,6 +252,8 @@ function ficheCard(f) {
     });
   });
   var resume = ficheResume(q, f);
+  // Debrief non terminé : ce qu'il reste à renseigner avant de le clore
+  var reste = f.statut === 'termine' ? null : M.resteAFaire(q, f);
   return h(
     'li',
     { class: 'card', 'data-id': id },
@@ -269,11 +271,22 @@ function ficheCard(f) {
       h('br'),
       'Modifiée le ' + dateTime(f.maj)
     ),
+    reste
+      ? h(
+          'p',
+          { class: 'card-r' + (reste.total ? '' : ' ok'), 'data-reste': String(reste.total) },
+          reste.total ? M.resteResume(reste) + '.' : 'Tout est renseigné : il reste à clore le debrief.'
+        )
+      : null,
     h(
       'div',
       { class: 'row' },
       h('a', { class: 'btn sec', href: '#/f/' + encodeURIComponent(id) + '/voir', 'data-act': 'voir' }, 'Consulter'),
-      h('button', { type: 'button', class: 'btn', onclick: () => go(ficheLink(f)) }, 'Ouvrir'),
+      h(
+        'button',
+        { type: 'button', class: 'btn', 'data-act': 'ouvrir', onclick: () => go(ficheLink(f)) },
+        reste ? 'Compléter' : 'Ouvrir'
+      ),
       del
     )
   );
@@ -385,7 +398,7 @@ function home() {
         h(
           'div',
           { class: 'row2' },
-          h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Statistiques'),
+          h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Tableau de bord'),
           h('a', { class: 'btn sec', href: '#/compte', id: 'accountBtn' }, 'Synchronisation')
         ),
         syncLine(),
@@ -400,9 +413,10 @@ function home() {
   });
 }
 
+/** Lien d'ouverture d'une fiche : l'écran du rôle s'il est proposé ; sinon l'adresse « /role », que route() remplace
+ * par l'endroit où reprendre la saisie. */
 function ficheLink(f) {
-  var base = '#/f/' + encodeURIComponent(f.debrief_id);
-  return base + '/role';
+  return '#/f/' + encodeURIComponent(f.debrief_id) + '/role';
 }
 
 function newFiche() {
@@ -629,6 +643,7 @@ function viewScreen() {
         h('a', { class: 'btn', href: '#/f/' + id + '/role', id: 'editBtn' }, 'Compléter'),
         h('a', { class: 'btn sec', href: '#/f/' + id + '/export', id: 'noteBtn' }, 'Note Obsidian')
       ),
+      resteBox(false),
       h('article', { class: 'block v-note', id: 'viewNote' }, noteNodes(toMarkdown(q, cur)))
     ],
     'Consultation'
@@ -648,16 +663,18 @@ function ficheBar() {
     { class: 'fbar' },
     h('button', { type: 'button', class: 'btn sec small', id: 'homeBtn', onclick: () => go('#/') }, 'Accueil'),
     h('div', { class: 'fbar-t' }, title, saved),
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'role-pill',
-        id: 'roleBtn',
-        onclick: () => go('#/f/' + encodeURIComponent(cur.debrief_id) + '/role')
-      },
-      'Rôle : ' + roleLabel(ctx.role())
-    )
+    choixRole()
+      ? h(
+          'button',
+          {
+            type: 'button',
+            class: 'role-pill',
+            id: 'roleBtn',
+            onclick: () => go('#/f/' + encodeURIComponent(cur.debrief_id) + '/role')
+          },
+          'Rôle : ' + roleLabel(ctx.role())
+        )
+      : h('span')
   );
 }
 function roleLabel(v) {
@@ -726,7 +743,7 @@ function roNotice() {
 
 function roleScreen() {
   var id = cur.debrief_id;
-  var next = cur.statut === 'chaud-en-cours' ? '/chaud' : firstColdLink();
+  var next = resumeLink();
   screen(
     h(
       'section',
@@ -762,6 +779,21 @@ function roleScreen() {
     ),
     'Rôle'
   );
+}
+
+/** Où reprendre la saisie : à chaud tant qu'il n'est pas terminé, sinon la première phase à froid incomplète,
+ * sinon la phase à chaud s'il y reste quelque chose, sinon la note (où le debrief se clôt). */
+function resumeLink() {
+  if (cur.statut === 'chaud-en-cours') return '/chaud';
+  var ph = M.visiblePhases(q, cur).filter(function (p) {
+    var pr = M.phaseProgress(q, cur, p.id);
+    return pr.done < pr.total;
+  });
+  var froid = ph.find(function (p) {
+    return p.id !== 'chaud';
+  });
+  if (froid) return '/p/' + froid.id;
+  return ph.length ? '/chaud' : '/export';
 }
 
 function firstColdLink() {
@@ -848,6 +880,110 @@ function phaseScreen(phaseId) {
   showFocusQuestion();
 }
 
+/* ---------- Reste à faire avant de clore ---------- */
+
+function clore() {
+  M.finishAll(q, cur);
+  store.draft(cur);
+  flush().then(function () {
+    toast('Debrief clos');
+    reg = [];
+    exportScreen();
+  });
+}
+
+/**
+ * Ce qu'il reste à renseigner sur la fiche ouverte, avec un lien vers chaque question, et le bouton pour clore
+ * (avecClore). Rien n'est bloquant : clore avec des réponses manquantes demande seulement une confirmation.
+ * null pour un debrief terminé et complet.
+ */
+function resteBox(avecClore) {
+  var r = M.resteAFaire(q, cur);
+  var termine = cur.statut === 'termine';
+  if (termine && !r.total) return null;
+  var box = h('section', { class: 'block reste', id: 'resteBox', 'data-reste': String(r.total) });
+  box.appendChild(
+    h(
+      'h3',
+      { class: 'st-h' },
+      termine ? 'Debrief clos, réponses manquantes' : r.total ? 'Reste à faire avant de clore' : 'Prêt à clore'
+    )
+  );
+  if (!r.total) box.appendChild(h('p', { class: 'msg ok' }, 'Tout est renseigné.'));
+  else {
+    box.appendChild(
+      h(
+        'p',
+        { class: 'hint' },
+        M.resteResume(r) +
+          ". Touche une ligne pour y aller. Rien n'est obligatoire : le debrief peut être clos en l'état."
+      )
+    );
+    var ligne = function (phaseId, qid, tag, titre, detail) {
+      return h(
+        'li',
+        null,
+        h(
+          'button',
+          { type: 'button', class: 'reste-q', 'data-reste-q': qid, onclick: () => goQuestion(phaseId, qid) },
+          h('span', { class: 'reste-t' }, tag ? h('span', { class: 'q-id' }, tag) : null, tag ? ' ' : null, titre),
+          h('span', { class: 'reste-d' }, detail)
+        )
+      );
+    };
+    if (r.entete.length)
+      box.appendChild(
+        h(
+          'ul',
+          { class: 'reste-l', 'data-reste-phase': 'entete' },
+          ligne(
+            'chaud',
+            'entete',
+            null,
+            'Fiche',
+            'À renseigner : ' +
+              r.entete
+                .map(function (f) {
+                  return f.l;
+                })
+                .join(', ')
+          )
+        )
+      );
+    r.phases.forEach(function (p) {
+      box.appendChild(h('h4', { class: 'st-qt' }, p.l + ' (' + p.questions.length + ')'));
+      box.appendChild(
+        h(
+          'ul',
+          { class: 'reste-l', 'data-reste-phase': p.id },
+          p.questions.map(function (x) {
+            return ligne(
+              p.id,
+              x.id,
+              x.id,
+              x.titre,
+              x.entamee ? 'À compléter : ' + x.manques.join(' ; ') : 'Sans réponse'
+            );
+          })
+        )
+      );
+    });
+  }
+  if (avecClore && !termine && !ctx.readOnly()) {
+    var btn;
+    if (r.total) {
+      btn = confirmButton(
+        'Clore quand même',
+        'Confirmer : clore avec ' + r.total + (r.total > 1 ? ' réponses manquantes' : ' réponse manquante'),
+        clore
+      );
+      btn._ask.id = 'closeBtn';
+    } else btn = h('button', { type: 'button', class: 'btn wide', id: 'closeBtn', onclick: clore }, 'Clore le debrief');
+    box.appendChild(h('div', { class: 'actions' }, btn));
+  }
+  return box;
+}
+
 /* ---------- Note ---------- */
 
 function exportScreen() {
@@ -865,30 +1001,11 @@ function exportScreen() {
     msg.textContent = t;
     msg.className = 'msg' + (err ? ' err' : ' ok');
   }
-  var close =
-    cur.statut !== 'termine' && !ctx.readOnly()
-      ? h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn sec wide',
-            id: 'closeBtn',
-            onclick: function () {
-              M.finishAll(q, cur);
-              store.draft(cur);
-              flush().then(function () {
-                reg = [];
-                exportScreen();
-              });
-            }
-          },
-          'Clore le debrief (statut terminé)'
-        )
-      : null;
   screen(
     [
       ficheBar(),
       tabs('export'),
+      resteBox(true),
       h('h2', { class: 'phase-t' }, 'Note Obsidian'),
       h('p', { class: 'file' }, name),
       h(
@@ -944,8 +1061,7 @@ function exportScreen() {
       ),
       msg,
       h('label', { class: 'f-l', for: 'exportText' }, 'Aperçu'),
-      pre,
-      close
+      pre
     ],
     'Note'
   );
@@ -1037,143 +1153,9 @@ function afterSync(r) {
   }
 }
 
-/* ---------- Statistiques ---------- */
+/* ---------- Tableau de bord ---------- */
 
 var PERIODE = 'esam-debrief-periode';
-
-function bar(label, n, pc, max) {
-  var fill = h('span', { class: 'bar-fill' });
-  fill.style.width = (max ? Math.max(2, Math.round((n * 100) / max)) : 0) + '%';
-  return h(
-    'li',
-    { class: 'bar' },
-    h('span', { class: 'bar-l' }, label),
-    h('span', { class: 'bar-v' }, n + (pc === null ? '' : ' (' + pc + ' %)')),
-    h('span', { class: 'bar-track', 'aria-hidden': 'true' }, fill)
-  );
-}
-function bars(rows) {
-  var max = rows.reduce(function (m, r) {
-    return Math.max(m, r.n);
-  }, 0);
-  var sorted = rows.slice().sort(function (a, b) {
-    return b.n - a.n;
-  });
-  return h(
-    'ul',
-    { class: 'bars' },
-    sorted.map(function (r) {
-      return bar(r.l, r.n, r.pct, max);
-    })
-  );
-}
-
-function blocNodes(b, sur) {
-  var head = function (txt) {
-    return h('p', { class: 'st-l' }, b.l ? b.l + ' ' : '', h('small', null, txt));
-  };
-  if (b.type === 'dist')
-    return [head('(' + b.n + ' ' + sur + (b.multi ? ', plusieurs choix possibles' : '') + ')'), bars(b.rows)];
-  if (b.type === 'num')
-    return [
-      head('(' + b.n + ' ' + sur + ')'),
-      h(
-        'p',
-        { class: 'st-num' },
-        'Moyenne ' + String(b.moy).replace('.', ',') + (b.unit ? ' ' + b.unit : '') + ', de ' + b.min + ' à ' + b.max
-      )
-    ];
-  if (b.type === 'grid')
-    return [
-      head('(' + b.n + ' ' + sur + ')'),
-      h(
-        'ul',
-        { class: 'st-grid' },
-        b.rows.map(function (r) {
-          return h(
-            'li',
-            null,
-            h('strong', null, r.l),
-            ' : ',
-            r.counts.length
-              ? r.counts
-                  .map(function (c) {
-                    return c.l + ' ' + c.n;
-                  })
-                  .join(', ')
-              : 'non renseigné'
-          );
-        })
-      )
-    ];
-  if (b.type === 'repeat')
-    return [
-      h(
-        'p',
-        { class: 'st-l' },
-        b.n + ' ' + b.itemLabel.toLowerCase() + (b.n > 1 ? 's' : '') + ' détaillé' + (b.n > 1 ? 's' : '')
-      )
-    ].concat(
-      b.fields
-        .filter(function (d) {
-          return d.n;
-        })
-        .map(function (d) {
-          return h('div', { class: 'st-sub' }, blocNodes(d, 'renseignés'));
-        })
-    );
-  return [];
-}
-
-/** Bloc « Fiches à vérifier » : incohérences et debriefs non terminés, avec un lien vers chaque fiche. */
-function verifBlock(list) {
-  var v = aVerifier(q, list);
-  function items(rows, kind) {
-    return h(
-      'ul',
-      { 'data-verif': kind },
-      rows.map(function (r) {
-        return h(
-          'li',
-          { 'data-id': r.fiche.debrief_id },
-          h(
-            'a',
-            { href: '#/f/' + encodeURIComponent(r.fiche.debrief_id) + '/voir' },
-            ficheTitle(r.fiche) || 'Sans titre'
-          ),
-          r.raisons.map(function (x) {
-            return h('span', { class: 'raison', 'data-raison': x.id }, x.l);
-          })
-        );
-      })
-    );
-  }
-  var n = v.incoherences.length + v.nonTermines.length;
-  return h(
-    'section',
-    { class: 'block verif', id: 'aVerifier' },
-    h('h3', { class: 'st-h' }, 'Fiches à vérifier'),
-    n
-      ? h(
-          'p',
-          { class: 'hint' },
-          "Rien n'est corrigé automatiquement : ouvre la fiche pour la consulter, puis la compléter."
-        )
-      : h('p', { class: 'hint' }, 'Aucune fiche à vérifier sur cette période.'),
-    v.incoherences.length
-      ? [
-          h('h4', { class: 'st-qt' }, 'Incohérences (' + v.incoherences.length + ')'),
-          items(v.incoherences, 'incoherences')
-        ]
-      : null,
-    v.nonTermines.length
-      ? [
-          h('h4', { class: 'st-qt' }, 'Debriefs non terminés (' + v.nonTermines.length + ')'),
-          items(v.nonTermines, 'non-termines')
-        ]
-      : null
-  );
-}
 
 function statsScreen() {
   cur = null;
@@ -1185,89 +1167,34 @@ function statsScreen() {
       periode = sessionStorage.getItem(PERIODE) || '';
     } catch (e) {}
     var ys = years(all);
-    if (periode && ys.indexOf(periode) < 0) periode = '';
+    var recents = douzeDerniersMois(all, M.today());
+    // Filtre proposé dès qu'il change quelque chose : plusieurs années, ou des debriefs de plus de 12 mois
+    var options = [{ v: '', l: 'Tout' }];
+    if (ys.length > 1 || recents.length !== all.length) options.push({ v: '12m', l: '12 derniers mois' });
+    if (ys.length > 1)
+      ys.forEach(function (y) {
+        options.push({ v: y, l: y });
+      });
+    if (
+      !options.some(function (o) {
+        return o.v === periode;
+      })
+    )
+      periode = '';
     var body = h('div', { class: 'stats', id: 'statsBody' });
     function draw() {
-      var list = filterFiches(q, all, { annee: periode });
-      var st = computeStats(q, list);
+      var list = periode === '12m' ? recents : filterFiches(q, all, { annee: periode });
       body.textContent = '';
-      if (!st.total) {
-        body.appendChild(h('p', { class: 'hint' }, 'Aucun debrief sur cette période.'));
-        return;
-      }
-      body.appendChild(
-        h(
-          'div',
-          { class: 'kpis', id: 'kpis' },
-          st.kpis.map(function (k) {
-            return h(
-              'div',
-              { class: 'kpi', 'data-kpi': k.id },
-              h('span', { class: 'kpi-v' }, k.v),
-              h('span', { class: 'kpi-l' }, k.l),
-              k.detail ? h('span', { class: 'kpi-d' }, k.detail) : null
-            );
-          })
-        )
-      );
-      if (st.mois.length > 1) {
-        var mois = st.mois.slice(-24);
-        var max = Math.max.apply(
-          null,
-          mois.map(function (m) {
-            return m.n;
-          })
-        );
-        body.appendChild(
-          h(
-            'section',
-            { class: 'block', id: 'statsMois' },
-            h('h3', { class: 'st-h' }, 'Debriefs par mois'),
-            h(
-              'ul',
-              { class: 'bars' },
-              mois.map(function (m) {
-                return bar(m.l, m.n, null, max);
-              })
-            )
-          )
-        );
-      }
-      body.appendChild(verifBlock(list));
-      st.phases.forEach(function (p) {
-        body.appendChild(
-          h(
-            'details',
-            { class: 'block fold', 'data-phase': p.id },
-            h('summary', null, p.l),
-            h(
-              'div',
-              { class: 'fold-b' },
-              p.questions.map(function (qu) {
-                return h(
-                  'section',
-                  { class: 'st-q', 'data-q': qu.id },
-                  h('h4', { class: 'st-qt' }, h('span', { class: 'q-id' }, qu.id), ' ', qu.titre),
-                  qu.blocs.map(function (b) {
-                    return h('div', { class: 'st-b' }, blocNodes(b, 'fiches'));
-                  })
-                );
-              })
-            )
-          )
-        );
+      tableau(q, list).forEach(function (n) {
+        body.appendChild(n);
       });
     }
     var filtre =
-      ys.length > 1
+      options.length > 1
         ? choice(
             'periode',
             'Période',
-            [{ v: '', l: 'Toutes' }].concat(
-              ys.map(function (y) {
-                return { v: y, l: y };
-              })
-            ),
+            options,
             () => periode,
             function (v) {
               periode = v;
@@ -1285,20 +1212,20 @@ function statsScreen() {
           'div',
           { class: 'fbar' },
           h('button', { type: 'button', class: 'btn sec small', id: 'homeBtn', onclick: () => go('#/') }, 'Accueil'),
-          h('div', { class: 'fbar-t' }, h('strong', null, 'Statistiques')),
+          h('div', { class: 'fbar-t' }, h('strong', null, 'Tableau de bord')),
           h('span')
         ),
         h(
           'p',
           { class: 'hint' },
           cloud.signedIn()
-            ? 'Calculées sur les debriefs de ce téléphone, synchronisés avec ceux des autres membres.'
-            : 'Calculées sur les debriefs de ce téléphone. Importe tes notes Obsidian ou active la synchronisation pour tout y retrouver.'
+            ? 'Calculé sur les debriefs de ce téléphone, synchronisés avec ceux des autres membres.'
+            : 'Calculé sur les debriefs de ce téléphone. Importe tes notes Obsidian ou active la synchronisation pour tout y retrouver.'
         ),
         filtre,
         body
       ],
-      'Statistiques'
+      'Tableau de bord'
     );
   });
 }

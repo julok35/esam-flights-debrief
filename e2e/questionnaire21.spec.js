@@ -36,7 +36,7 @@ async function import20(page) {
     mimeType: 'text/markdown',
     buffer: Buffer.from(toMarkdown(q, F20), 'utf8')
   });
-  await expect(page.locator('.role-pick')).toBeVisible();
+  await expect(page.locator('.tabs')).toBeVisible();
   await page.goto('/');
 }
 
@@ -142,9 +142,8 @@ test('fiche 2.0 de référence : vue, modification, export et statistiques', asy
   await expect(page.locator('#viewNote')).toContainText('Volume saisi : 64 Go (ancienne version)');
   await expect(page.locator('#viewNote')).toContainText('questionnaire v2.0');
 
-  // Ouverture en pilote : rien n'est modifié tant qu'on ne touche à rien
+  // Ouverture : rien n'est modifié tant qu'on ne touche à rien
   await page.click('#editBtn');
-  await page.click('[data-role="pilote"]');
   await phase(page, 'derushage');
   await expect(page.locator('#q-F12 .ancien-val')).toHaveText('Volume saisi : 64 Go (ancienne version)');
   await expect(page.locator('#q-F12 .counter')).toBeHidden();
@@ -172,7 +171,6 @@ test('fiche 2.0 de référence : vue, modification, export et statistiques', asy
   await inco.locator('a').click();
   await expect(page).toHaveURL(/\/voir$/);
   await page.click('#editBtn');
-  await page.click('[data-role="pilote"]');
   await phase(page, 'mise-en-place');
   await page.locator('#q-F6 [data-key="f6_obstacles_reperes"] [data-v="ligne-electrique"]').click();
   fm = await exportFm(page);

@@ -1,7 +1,7 @@
 /* Cohérence entre réponses (sans DOM, testée sous Node) : quasi-incidents C1 / F7 et apport du drone C2 / F9.
  * Rien n'est corrigé automatiquement : ces fonctions servent aux bandeaux du formulaire, à l'indicateur « Avec
  * quasi-incident » et à la liste « Fiches à vérifier » des statistiques. */
-import { effective, itemsDecrits, isEmpty, statutLabel } from './model.js';
+import { effective, itemsDecrits, isEmpty, statutLabel, resteAFaire, resteResume } from './model.js';
 
 /** Quasi-incidents décrits en F7 (fiches avec au moins une saisie), quelle que soit la réponse à C1. */
 export function quasiIncidentsDecrits(q, fiche) {
@@ -49,14 +49,22 @@ export function incoherences(q, fiche) {
   return out;
 }
 
-/** Liste « Fiches à vérifier » : incohérences, puis debriefs non terminés. Aucune fiche n'est modifiée. */
+/** Liste « Fiches à vérifier » : incohérences, puis debriefs non terminés avec ce qu'il leur reste à renseigner.
+ * Aucune fiche n'est modifiée. */
 export function aVerifier(q, fiches) {
   var inco = [];
   var enCours = [];
   fiches.forEach(function (f) {
     var l = incoherences(q, f);
     if (l.length) inco.push({ fiche: f, raisons: l });
-    if (f.statut !== 'termine') enCours.push({ fiche: f, raisons: [{ id: 'statut', l: statutLabel(q, f.statut) }] });
+    if (f.statut !== 'termine')
+      enCours.push({
+        fiche: f,
+        raisons: [
+          { id: 'statut', l: statutLabel(q, f.statut) },
+          { id: 'reste', l: resteResume(resteAFaire(q, f)) }
+        ]
+      });
   });
   return { incoherences: inco, nonTermines: enCours };
 }

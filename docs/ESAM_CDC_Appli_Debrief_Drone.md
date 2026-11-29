@@ -1,7 +1,7 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.3
-date_maj: 2026-11-07
+version: 0.4
+date_maj: 2026-11-29
 statut: Brouillon
 responsable: Julien de Feydeau
 questionnaire_version: 2.1
@@ -36,6 +36,7 @@ Les réponses servent quatre usages, par ordre de priorité :
 
 - **Utilisateurs** : télépilotes ESAM, puis les autres rôles présents au poste drone (copilote, auxiliaire).
 - **Qui répond** : le pilote ouvre la fiche et répond à tout. Les autres rôles complètent ensuite en ajoutant des remarques, sans modifier les réponses du pilote.
+- *Décision du responsable du 2026-11-29 (v0.4)* : pour l'instant, seul le pilote remplit. Le choix du rôle est mis de côté : une fiche s'ouvre directement en pilote, sans écran de rôle, et les remarques de fin de phase ne demandent plus de rôle. Le parcours à plusieurs rôles reste dans l'appli, désactivé par un réglage (`CHOIX_ROLE`, `js/config.js`), pour être rétabli sans redéveloppement.
 - **Quand** : en deux temps.
   - **À chaud** : sur place, juste après le vol, en 1 à 2 minutes maximum.
   - **À froid** : plus tard, au calme.
@@ -58,6 +59,10 @@ Les réponses servent quatre usages, par ordre de priorité :
   - contrôles de cohérence C1 / F7 et C2 / F9, et bloc « Fiches à vérifier » dans les statistiques (section 6.10) ;
   - obstacles repérés à l'installation (F6) ;
   - F12 : durée de vol approximative à la place du volume en Go (section 6.8).
+- *Ajouts v0.4 (décision du responsable du 2026-11-29, questionnaire inchangé)* :
+  - ce qu'il reste à faire pour clore un debrief, visible à l'accueil et dans la fiche (section 5.5) ;
+  - tableau de bord à la place de l'écran des statistiques : tendances et récurrences (section 6.11) ;
+  - choix du rôle mis de côté (section 2).
 
 **Hors périmètre (v1)**
 
@@ -88,13 +93,13 @@ Les réponses servent quatre usages, par ordre de priorité :
 
 ### 5.1 Écran d'accueil
 
-- Liste des fiches enregistrées sur l'appareil (et synchronisées, le cas échéant). Pour chaque fiche : titre, numéro Pat'rouille, statut (à chaud fait, à froid en cours, terminé), résumé (engagement, apport, quasi-incident), dernière modification.
+- Liste des fiches enregistrées sur l'appareil (et synchronisées, le cas échéant). Pour chaque fiche : titre, numéro Pat'rouille, statut (à chaud fait, à froid en cours, terminé), résumé (engagement, apport, quasi-incident), dernière modification, et pour un debrief non terminé ce qu'il reste à renseigner (section 5.5).
 - Recherche (sans tenir compte des accents ni des majuscules, y compris dans les textes libres), filtres par état et par année, tri par date d'intervention ou par dernière modification.
-- Accès aux statistiques et à la synchronisation, état de la synchronisation.
+- Accès au tableau de bord et à la synchronisation, état de la synchronisation.
 - Actions :
   - nouvelle fiche ;
   - consulter (note affichée en lecture) ;
-  - ouvrir ;
+  - ouvrir (« Compléter » pour un debrief non terminé : la fiche s'ouvre sur la première phase incomplète, ou sur la note s'il ne reste qu'à clore) ;
   - supprimer, avec confirmation intégrée à la page, sans dialogue natif ;
   - importer des notes Obsidian : collage du texte, un ou plusieurs fichiers .md, ou un dossier. Pour une seule note, choix entre remplacer et ignorer si la fiche existe ; pour plusieurs, la version la plus récente de chaque fiche est gardée, puis un bilan s'affiche. Une note de l'appli dont le bloc de reprise a disparu est reprise depuis son frontmatter (réponses fermées seulement).
 
@@ -112,7 +117,7 @@ Les réponses servent quatre usages, par ordre de priorité :
   - ce qui a été coché à chaud est déjà ouvert à froid (par exemple une fiche de quasi-incident par catégorie cochée en C1) ;
   - chaque bloc garde un bouton « ajouter » pour ce qui n'a pas été vu sur le moment.
 - **Remarques du second** : à la fin de chaque phase, un champ texte avec le choix du rôle (copilote, auxiliaire, autre). Plusieurs remarques possibles par phase.
-- **Rôle courant** : l'utilisateur indique son rôle à l'ouverture de la fiche. Si le rôle n'est pas « pilote », les réponses du pilote sont en lecture seule et seules les remarques sont modifiables.
+- **Rôle courant** : l'utilisateur indique son rôle à l'ouverture de la fiche. Si le rôle n'est pas « pilote », les réponses du pilote sont en lecture seule et seules les remarques sont modifiables. *Mis de côté en v0.4 (section 2) : la fiche s'ouvre en pilote, les remarques sont de simples remarques du pilote.*
 
 ### 5.4 Parcours court « non engagé »
 
@@ -120,6 +125,17 @@ Si « non engagé » est coché en C2 :
 
 - C3, C4 et C5 sont masquées ;
 - à froid, seules la question NE1 (section 6.3) et la question F14 sont proposées.
+
+### 5.5 Reste à faire et clôture (v0.4)
+
+Un debrief non terminé doit dire ce qu'il lui manque pour être clos.
+
+- **Question attendue** : une question visible dont au moins un champ fermé demande une réponse. Ne sont jamais attendus : les commentaires libres, les champs facultatifs (obstacles repérés en F6), un champ sans objet (« Maîtrisable par l'ESAM » en F13 si rien n'aurait accéléré la recherche), F7 quand aucun quasi-incident n'est signalé.
+- **Question complète** : tous ses champs attendus sont renseignés. Une case exclusive vaut réponse pour les champs qu'elle remplace (« Pas d'indice exploitable » en C3, « Pas emportée » en C5). Une grille est renseignée dès qu'une ligne est confirmée. Chaque quasi-incident ouvert en F7 doit être détaillé, et chaque option cochée en F14 ou parmi les obstacles de F6 doit avoir sa réponse.
+- **Avancement par phase** : questions complètes sur questions attendues.
+- **Où c'est affiché** : sur la carte de l'accueil (« Reste 7 questions (Vol 3, Retour 1, Dérushage 1, Analyse 2) », champs de la fiche encore vides compris) ; dans la consultation ; dans le tableau de bord, pour chaque debrief non terminé ; en tête de l'écran de la note, question par question (« Sans réponse », ou « À compléter : ... »), chaque ligne menant à la question.
+- **Clore** : le bouton est en tête de l'écran de la note. « Clore le debrief » quand tout est renseigné ; sinon « Clore quand même », avec une confirmation intégrée à la page qui rappelle le nombre de réponses manquantes. Rien n'est bloquant : une question peut rester sans réponse.
+- Ces règles s'appuient sur deux indications de `questionnaire.json`, sans effet sur la saisie ni sur l'export : `facultatif` et `sansObjetSi`.
 
 ## 6. Questionnaire (version 2.1)
 
@@ -300,6 +316,25 @@ Version 2.1 (2026-11-07) : confirmation C1 / F7, aide sous « Sans apport » en 
 - Bloc « Fiches à vérifier », avec un lien vers chaque fiche : incohérences C1 / F7 (C1 à « non » et quasi-incidents décrits en F7) et C2 / F9 (« sans apport » et effets cochés en F9) ; debriefs non terminés (statut autre que terminé).
 - Rien n'est corrigé automatiquement.
 
+### 6.11 Tableau de bord : tendances et récurrences (v0.4)
+
+Le tableau de bord remplace l'écran des statistiques. Il est calculé sur l'appareil, à partir des fiches présentes, et ne modifie aucune fiche.
+
+- **Période** : tout, les 12 derniers mois, ou une année.
+- **Indicateurs clés** : debriefs, drone engagé, vols avec apport, avec quasi-incident, gain de 30 min ou plus, debriefs terminés. Chaque taux porte sa tendance.
+- **Tendance** : les k derniers debriefs comparés aux k précédents (k = la moitié des fiches concernées, 10 au plus). Elle n'est affichée qu'à partir de 6 fiches. « En hausse » ou « En baisse » seulement si l'écart est d'au moins 2 debriefs et 20 points ; sinon « Stable ». Les chiffres comparés sont toujours écrits (« 3 des 5 derniers, contre 1 des 5 précédents »).
+- **Évolution** : debriefs par mois, puis par trimestre au-delà de 18 mois et par année au-delà de 16 trimestres, périodes vides comprises. La part des debriefs avec quasi-incident, ou sans engagement du drone, peut être mise en avant. Chaque valeur se lit au toucher, et la liste des chiffres est disponible sous le graphique.
+- **Ce qui revient** : les points à surveiller signalés dans au moins 2 debriefs, du plus fréquent au moins fréquent (8 au plus), chacun avec sa part des debriefs renseignés, sa tendance, sa série en cours (« les 3 derniers debriefs de suite »), la date du dernier, et la liste des debriefs concernés avec un lien vers chacun.
+- **Récurrences par thème**, lues dans les réponses fermées :
+  - sécurité des vols : quasi-incidents par catégorie (C1 et F7), moment, gravité potentielle, ce qui a évité l'accident, obstacles repérés (F6) ;
+  - préparation et mise en place : matériel pas prêt (F1), informations manquantes (F2), préparation du pilote (F3), point de décollage et repositionnements (F5), vue masquée (F4), conditions du poste jugées « pas bien » (F6) ;
+  - recherche : apports (C2), effets et gain de temps (F9), leviers pour accélérer (F13), pilote seul et tâches non couvertes (F10), raisons de non-engagement (NE1) ;
+  - matériel : manques (C4), lignes jugées « pas bien » (F8), anomalies au retour (F11) ;
+  - prospective : capacités absentes (F14), dont celles qui auraient changé l'issue.
+- Les réponses « rien », « tout était prêt » ou « aucune » ne sont pas des points à surveiller ; elles comptent dans la base. Une réponse masquée par le parcours ne compte pas.
+- La liste des signaux suivis est dans `js/tendances.js` : toute question fermée ajoutée au questionnaire doit y être reprise.
+- **Fiches à vérifier** (section 6.10) et répartition des réponses de chaque question : inchangées.
+
 ## 7. Données et export
 
 ### 7.1 Note Markdown
@@ -363,11 +398,14 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 4. C4 refuse un troisième choix.
 5. Une catégorie cochée en C1 ouvre une fiche F7 correspondante à froid ; le bouton « ajouter » crée une fiche F7 vide.
 6. Les grilles F6 et F8 ont les bonnes valeurs par défaut ; le préremplissage depuis C4 fonctionne.
-7. En rôle autre que pilote, les réponses du pilote sont en lecture seule et les remarques sont modifiables.
+7. En rôle autre que pilote, les réponses du pilote sont en lecture seule et les remarques sont modifiables. (v0.4 : testé avec le choix du rôle réactivé.)
 8. Export puis réimport sur un navigateur vierge : la fiche est restituée à l'identique.
 9. Le frontmatter exporté est du YAML valide et contient tous les champs prévus.
 10. Hors ligne, après une première visite : l'appli s'ouvre, enregistre et exporte.
 11. Aucun caractère U+2014 ni U+2013 dans les sources du dépôt ni dans une note exportée.
+12. (v0.4) Un debrief non terminé affiche ce qu'il reste à renseigner à l'accueil et dans la note ; une ligne mène à la question ; clore avec des réponses manquantes demande une confirmation dans la page.
+13. (v0.4) Une fiche s'ouvre sans écran de rôle.
+14. (v0.4) Le tableau de bord affiche les indicateurs avec leur tendance, l'évolution dans le temps, et les points récurrents avec les debriefs concernés.
 
 ## 12. Livrables et organisation
 
@@ -393,3 +431,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.1 | 2026-10-19 | Création à partir du questionnaire v2.0 validé question par question. |
 | 0.2 | 2026-11-04 | Historique, statistiques, import groupé de notes Obsidian, synchronisation facultative entre appareils (Supabase). Questionnaire inchangé. |
 | 0.3 | 2026-11-07 | Questionnaire 2.1 : confirmation C1 / F7, aide « sans apport » en C2, obstacles repérés en F6, bandeau C2 / F9, F12 en durée de vol avec volume estimé, fiches à vérifier dans les statistiques. Compatibilité des fiches 2.0. |
+| 0.4 | 2026-11-29 | Reste à faire et clôture, tableau de bord (tendances, récurrences), choix du rôle mis de côté. Questionnaire inchangé (2.1). |

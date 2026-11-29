@@ -115,7 +115,7 @@ test('historique : recherche sans accents, filtres par état et par année, cons
   await expect(page.locator('[data-id="' + FICHES[2].debrief_id + '"] .card-m')).toContainText('Non engagé');
 });
 
-test('statistiques : indicateurs, debriefs par mois, détail par question et filtre par année', async ({ page }) => {
+test('tableau de bord : indicateurs, debriefs par mois, détail par question et filtre par année', async ({ page }) => {
   await importAll(page);
   await page.click('#statsBtn');
   await expect(page.locator('[data-kpi="total"] .kpi-v')).toHaveText('3');
@@ -250,8 +250,7 @@ test('synchronisation : une fiche saisie sur un appareil arrive sur l’autre, m
   await expect(b.page.locator('#cloudMsg')).toContainText('1 reçue');
   await b.page.click('#homeBtn');
   await expect(b.page.locator('#ficheList .card-t')).toContainText('Rex');
-  await b.page.locator('#ficheList .btn', { hasText: 'Ouvrir' }).click();
-  await b.page.click('[data-role="pilote"]');
+  await b.page.locator('#ficheList [data-act="ouvrir"]').click();
   await b.page.click('[data-phase="analyse"]');
   await b.page.fill('[data-key="f13_commentaire"] textarea', 'Repéré depuis la crête');
   await expect(b.page.locator('#saved')).toContainText('Enregistré à');

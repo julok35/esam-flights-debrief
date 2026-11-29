@@ -9,11 +9,12 @@ Sur le téléphone, ouvrir ce lien puis « Ajouter à l'écran d'accueil » pour
 - **À chaud**, sur place, en moins de 2 minutes : 5 questions sur un écran, réponses à toucher.
 - **À froid**, au calme : six phases (préparation, mise en place, vol, retour, dérushage, analyse), avancement par phase.
 - Parcours court quand le drone n'a pas été engagé.
-- Rôle choisi à l'ouverture : le pilote répond, les autres rôles (copilote, auxiliaire) ajoutent des remarques.
+- **Ce qu'il reste à faire** : chaque debrief non terminé indique les questions sans réponse ou incomplètes, sur la carte de l'accueil et dans la fiche, avec un lien vers chacune et le bouton pour clore.
+- Le pilote remplit seul pour l'instant : le choix du rôle (copilote, auxiliaire, remarques du second) est mis de côté, réglage `CHOIX_ROLE` de `js/config.js`.
 - **Note Markdown pour Obsidian** : frontmatter YAML pour Dataview, corps lisible, section « Données Airdata » réservée, bloc de reprise pour compléter la fiche sur un autre téléphone.
 - Export par copie, fichier .md ou partage natif (vers Obsidian sur Android) ; reprise d'une note par collage ou fichier.
 - **Historique** : recherche (y compris dans les textes libres), filtres par état et par année, consultation d'une fiche en lecture.
-- **Statistiques** : indicateurs clés, debriefs par mois, répartition des réponses de chaque question.
+- **Tableau de bord** : indicateurs clés avec leur tendance, évolution dans le temps, ce qui revient d'un debrief à l'autre (par thème, avec les debriefs concernés), fiches à vérifier, répartition des réponses de chaque question.
 - **Import groupé** de notes Obsidian déjà exportées : plusieurs fichiers ou un dossier entier.
 - **Synchronisation facultative entre appareils** avec Supabase (connexion par code reçu par e-mail) : voir [docs/SUPABASE.md](docs/SUPABASE.md).
 - Installable sur l'écran d'accueil, fonctionne sans réseau après une première ouverture. Sans synchronisation activée, aucune donnée ne quitte le téléphone sans export volontaire.
@@ -28,19 +29,21 @@ Site statique sans build, servi tel quel (GitHub Pages), sur le modèle de `julo
 | --- | --- |
 | `questionnaire.json` | Questionnaire (version 2.1) : phases, questions, options, conditions, préremplissages. Seul fichier à modifier pour le faire évoluer |
 | `index.html`, `app.css` | Page et styles (charte ESAM, thème clair et sombre) |
-| `js/app.js` | Écrans, navigation, enregistrement automatique, import, statistiques, synchronisation |
+| `js/app.js` | Écrans, navigation, enregistrement automatique, import, reste à faire, synchronisation |
 | `js/form.js` | Moteur de formulaire : dessine les questions du questionnaire |
-| `js/model.js` | Règles sans DOM : options exclusives, maximum de choix, conditions, F7 depuis C1, grilles, statut |
+| `js/model.js` | Règles sans DOM : options exclusives, maximum de choix, conditions, F7 depuis C1, grilles, avancement, ce qui reste à renseigner, statut |
 | `js/markdown.js` | Note Obsidian : frontmatter YAML, corps, bloc de reprise, nom de fichier |
 | `js/store.js` | Stockage sur l'appareil (IndexedDB, repli localStorage, copie de secours, suppressions à transmettre) |
 | `js/history.js` | Historique : recherche, filtres, tri, résumé d'une fiche |
-| `js/stats.js` | Statistiques : indicateurs, debriefs par mois, répartition par question |
+| `js/stats.js` | Indicateurs clés avec tendance, répartition des réponses par question |
+| `js/tendances.js` | Tableau de bord, calculs : tendance, récurrences par thème (liste des signaux suivis), évolution dans le temps |
+| `js/tableau.js` | Tableau de bord, affichage : indicateurs, graphique d'évolution, ce qui revient, fiches à vérifier |
 | `js/coherence.js` | Cohérence entre réponses (C1 / F7, C2 / F9) : bandeaux du formulaire, fiches à vérifier |
 | `js/importer.js` | Import de notes : bloc de reprise, ou reconstruction depuis le frontmatter |
 | `js/view.js` | Consultation : la note affichée en page |
 | `js/sync.js` | Plan de synchronisation (la plus récente l'emporte, suppressions) |
 | `js/cloud.js` | Supabase : connexion par code e-mail, appels REST, synchronisation |
-| `js/config.js` | Adresse et clé publique du projet Supabase ; débit d'enregistrement du drone pour F12 (à calibrer : [docs/CALIBRAGE_DEBIT.md](docs/CALIBRAGE_DEBIT.md)) |
+| `js/config.js` | Adresse et clé publique du projet Supabase ; débit d'enregistrement du drone pour F12 (à calibrer : [docs/CALIBRAGE_DEBIT.md](docs/CALIBRAGE_DEBIT.md)) ; choix du rôle (`CHOIX_ROLE`) |
 | `supabase/migrations/` | Tables, règles d'accès et déclencheur de la base ; fonction `battement()` |
 | `scripts/battement.js`, `.github/workflows/battement-supabase.yml` | Requête quotidienne qui évite la mise en pause du projet Supabase ([docs/SUPABASE.md](docs/SUPABASE.md)) |
 | `js/geo.js` | Position du téléphone pour préremplir le lieu (GPS de l'appareil, sans service tiers) |

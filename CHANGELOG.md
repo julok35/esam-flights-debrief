@@ -2,6 +2,22 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.5.0 - 2026-11-29
+
+Cahier des charges v0.4. Questionnaire inchangé (version 2.1) : aucune question, option ni clé ajoutée, retirée ou reformulée.
+
+- Ce qu'il reste à faire pour clore un debrief : chaque fiche non terminée indique les questions sans réponse ou incomplètes, phase par phase, et les champs de la fiche encore vides. Sur la carte de l'accueil (« Reste 7 questions (Vol 3, Retour 1...) »), dans la consultation, dans le tableau de bord, et en tête de l'écran de la note, où chaque ligne mène à la question. Le bouton pour clore est à cet endroit : « Clore le debrief » quand tout est renseigné, « Clore quand même » avec confirmation dans la page sinon. Rien n'est bloquant.
+- Avancement par phase : une question compte quand tous ses champs fermés attendus sont renseignés (une case « Pas d'indice exploitable » ou « Pas emportée » vaut réponse, une ligne de grille confirmée suffit). F7 n'est plus comptée quand aucun quasi-incident n'est signalé, ce qui laissait la phase Vol incomplète pour toujours. Deux indications ajoutées à `questionnaire.json` pour ce calcul, sans effet sur la saisie ni sur l'export : `facultatif` (obstacles repérés en F6) et `sansObjetSi` (« Maîtrisable par l'ESAM » en F13 quand rien n'aurait accéléré la recherche).
+- « Ouvrir » devient « Compléter » pour un debrief non terminé, et mène à la première phase incomplète, ou à la note s'il ne reste qu'à clore.
+- Tableau de bord, à la place de l'écran Statistiques :
+  - indicateurs clés avec leur tendance (les derniers debriefs comparés aux précédents, à partir de 6 debriefs ; hausse ou baisse seulement pour un écart d'au moins 2 debriefs et 20 points) ;
+  - évolution : debriefs par mois, par trimestre ou par année selon l'étendue, avec la part des quasi-incidents ou des non-engagements mise en avant, valeur de chaque colonne au toucher, et les chiffres en liste ;
+  - « Ce qui revient » : les points signalés dans au moins 2 debriefs, du plus fréquent au moins fréquent, chacun avec sa part, sa tendance, sa série en cours et la liste des debriefs concernés ;
+  - récurrences par thème (sécurité des vols, préparation et mise en place, recherche, matériel, prospective), lues dans les réponses de C1, C2, C4, NE1, F1 à F11, F13 et F14 ;
+  - période : tout, 12 derniers mois, ou une année ;
+  - fiches à vérifier et détail de chaque question, comme avant.
+- Choix du rôle mis de côté : seul le pilote remplit les debriefs pour l'instant. Une fiche s'ouvre directement, sans écran de rôle ni pastille « Rôle », et les remarques de fin de phase ne demandent plus de rôle (elles sont notées « Pilote » dans la note). Le parcours à plusieurs rôles reste dans le code et dans les tests : réglage `CHOIX_ROLE` de `js/config.js`.
+
 ## 1.4.0 - 2026-11-07
 
 Questionnaire 2.1, cahier des charges v0.3. Les fiches saisies en 2.0 restent lisibles, modifiables, exportables et comptées dans les statistiques : aucune clé ni valeur existante n'est renommée ou supprimée, et une fiche garde sa version de questionnaire tant qu'elle n'est pas modifiée.
