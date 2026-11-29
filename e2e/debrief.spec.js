@@ -44,7 +44,7 @@ function frontmatter(md) {
   return parse(/^---\n([\s\S]*?)\n---\n/.exec(md)[1]);
 }
 
-test('1. debrief à chaud complet (C1 à C5) en 15 touches au plus, avec un quasi-incident', async ({ page }) => {
+test('1. debrief à chaud complet (C1 à C6) en 15 touches au plus, avec un quasi-incident', async ({ page }) => {
   var taps = 0;
   var tap = async (loc) => {
     taps += 1;
@@ -63,6 +63,7 @@ test('1. debrief à chaud complet (C1 à C5) en 15 touches au plus, avec un quas
   await page.locator('#q-C5 input[type="range"]').fill('60');
   await tap(page.locator('#q-C5 .ct-btn[aria-label="Plus"]'));
   await tap(page.locator('#q-C5 .ct-btn[aria-label="Plus"]'));
+  await tap(chip(page, 'C6', 'vent'));
   await tap(page.locator('#finishHot'));
   expect(taps).toBeLessThanOrEqual(15);
 
@@ -79,14 +80,15 @@ test('1. debrief à chaud complet (C1 à C5) en 15 touches au plus, avec un quas
     c4: ['portee-liaison'],
     c5_power2000: 60,
     c5_tb30: 2,
+    c6: ['vent'],
     statut: 'chaud-fait'
   });
 });
 
-test('2. « non engagé » masque C3 à C5 et réduit le debrief à froid à NE1 et F14', async ({ page }) => {
+test('2. « non engagé » masque C3 à C6 et réduit le debrief à froid à NE1 et F14', async ({ page }) => {
   await newFiche(page);
   await chip(page, 'C2', 'non-engage').click();
-  for (var id of ['C3', 'C4', 'C5']) await expect(page.locator('#q-' + id)).toBeHidden();
+  for (var id of ['C3', 'C4', 'C5', 'C6']) await expect(page.locator('#q-' + id)).toBeHidden();
   await expect(page.locator('#q-C1')).toBeVisible();
   var tabs = page.locator('.tabs .tab[data-phase]');
   await expect(tabs).toHaveCount(3);

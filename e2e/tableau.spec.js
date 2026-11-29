@@ -60,7 +60,7 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   // Accueil : la carte dit ce qui manque, par phase, et le bouton invite à compléter
   var card = page.locator('#ficheList .card');
   await expect(card.locator('.card-r')).toContainText(
-    'Reste 17 questions (À chaud 4, Prépa 3, Mise en place 3, Vol 3,'
+    'Reste 19 questions (À chaud 5, Prépa 3, Mise en place 3, Vol 4,'
   );
   await expect(card.locator('.card-r')).toContainText("Numéro Pat'rouille");
   await expect(card.locator('[data-act="ouvrir"]')).toHaveText('Compléter');
@@ -71,8 +71,8 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   await expect(page.locator('.role-pick')).toHaveCount(0);
   await expect(page.locator('#roleBtn')).toHaveCount(0);
   await expect(page.locator('#roNote')).toBeHidden();
-  // F7 n'est pas attendue sans quasi-incident : la phase Vol compte 3 questions
-  await expect(page.locator('.tabs [data-phase="vol"] .tab-p')).toHaveText('0/3');
+  // F7 n'est pas attendue sans quasi-incident : la phase Vol compte 4 questions
+  await expect(page.locator('.tabs [data-phase="vol"] .tab-p')).toHaveText('0/4');
   // Remarques : sans choix du rôle, pas de rôle à choisir, la remarque est celle du pilote
   await page.getByRole('button', { name: '+ Ajouter une remarque' }).click();
   await expect(page.locator('.rem-card .chip')).toHaveCount(0);
@@ -83,7 +83,7 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   await page.locator('a.tab.note').click();
   var reste = page.locator('#resteBox');
   await expect(reste).toContainText('Reste à faire avant de clore');
-  await expect(reste.locator('[data-reste-phase="chaud"] li')).toHaveCount(4);
+  await expect(reste.locator('[data-reste-phase="chaud"] li')).toHaveCount(5);
   await expect(reste.locator('[data-reste-q="C2"]')).toContainText('Sans réponse');
   await expect(reste.locator('[data-reste-q="C3"]')).toContainText('À compléter : Écart horizontal ; Écart vertical');
   await expect(reste.locator('[data-reste-q="F7"]')).toHaveCount(0);
@@ -97,7 +97,7 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   await expect(page).toHaveURL(/\/chaud$/);
   await expect(page.locator('#q-C3')).toBeInViewport();
   await page.locator('#q-C3 [data-key="c3_aucun"] .chip').click();
-  await expect(page.locator('.tabs [data-phase="chaud"] .tab-p')).toHaveText('2/5');
+  await expect(page.locator('.tabs [data-phase="chaud"] .tab-p')).toHaveText('2/6');
   await page.locator('a.tab.note').click();
   await expect(reste.locator('[data-reste-q="C3"]')).toHaveCount(0);
   await reste.locator('[data-reste-q="entete"]').click();
@@ -106,14 +106,14 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   // Consultation : la même liste, sans le bouton pour clore
   await page.click('#homeBtn');
   await card.locator('[data-act="voir"]').click();
-  await expect(page.locator('#resteBox [data-reste-phase="chaud"] li')).toHaveCount(3);
+  await expect(page.locator('#resteBox [data-reste-phase="chaud"] li')).toHaveCount(4);
   await expect(page.locator('#closeBtn')).toHaveCount(0);
 
   // Clore quand même : confirmation dans la page, sans dialogue natif
   await page.click('#noteBtn');
   await page.click('#closeBtn');
   await expect(page.locator('#exportText')).toHaveValue(/statut: froid-en-cours/);
-  await page.getByRole('button', { name: 'Confirmer : clore avec 18 réponses manquantes' }).click();
+  await page.getByRole('button', { name: 'Confirmer : clore avec 20 réponses manquantes' }).click();
   await expect(page.locator('#exportText')).toHaveValue(/statut: termine/);
   await expect(page.locator('#resteBox')).toContainText('Debrief clos, réponses manquantes');
   await expect(page.locator('#closeBtn')).toHaveCount(0);

@@ -167,14 +167,14 @@ test('fiche 2.0 de référence : vue, modification, export et statistiques', asy
   await page.click('#statsBody [data-phase="derushage"] summary');
   await expect(page.locator('#statsBody [data-q="F12"]')).toContainText('Moyenne 64 Go');
 
-  // Modification : version 2.1, ancien volume gardé
+  // Modification : version courante du questionnaire, ancien volume gardé
   await inco.locator('a').click();
   await expect(page).toHaveURL(/\/voir$/);
   await page.click('#editBtn');
   await phase(page, 'mise-en-place');
   await page.locator('#q-F6 [data-key="f6_obstacles_reperes"] [data-v="ligne-electrique"]').click();
   fm = await exportFm(page);
-  expect(fm.questionnaire_version).toBe('2.1');
+  expect(fm.questionnaire_version).toBe(q.version);
   expect(fm.f12_volume).toBe(64);
   expect(fm.f6_obstacles).toBe('pas-bien');
   expect(fm.f6_obstacles_reperes).toEqual(['ligne-electrique']);

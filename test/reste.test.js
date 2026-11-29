@@ -13,18 +13,18 @@ var ids = (r, phase) => (r.phases.find((p) => p.id === phase) || { questions: []
 test('fiche neuve : toutes les questions attendues restent à faire, sauf F7 (sans objet sans quasi-incident)', () => {
   var f = M.newFiche(q);
   var r = M.resteAFaire(q, f);
-  assert.deepEqual(ids(r, 'chaud'), ['C1', 'C2', 'C3', 'C4', 'C5']);
-  assert.deepEqual(ids(r, 'vol'), ['F8', 'F9', 'F10'], "F7 n'est pas attendue tant que C1 n'ouvre aucune fiche");
-  assert.equal(r.questions, 18);
+  assert.deepEqual(ids(r, 'chaud'), ['C1', 'C2', 'C3', 'C4', 'C5', 'C6']);
+  assert.deepEqual(ids(r, 'vol'), ['F8', 'F9', 'F10', 'F15'], "F7 n'est pas attendue tant que C1 n'ouvre aucune fiche");
+  assert.equal(r.questions, 20);
   assert.deepEqual(
     r.entete.map((x) => x.key),
     ['patrouille', 'animaux', 'lieu'],
     'date et espèce sont préremplies'
   );
-  assert.deepEqual(M.phaseProgress(q, f, 'vol'), { done: 0, total: 3 });
+  assert.deepEqual(M.phaseProgress(q, f, 'vol'), { done: 0, total: 4 });
   assert.match(
     M.resteResume(r),
-    /^Reste 18 questions \(À chaud 5, Prépa 3, .*\) et 3 champs de la fiche \(Numéro Pat'rouille, /
+    /^Reste 20 questions \(À chaud 6, Prépa 3, .*\) et 3 champs de la fiche \(Numéro Pat'rouille, /
   );
 });
 
@@ -57,7 +57,7 @@ test('C1 : la catégorie est attendue si « Oui », et chaque quasi-incident ouv
   // Fiche supprimée à la main : plus rien à détailler pour elle
   M.removeItem(q, f, 'f7', f.answers.f7[1].id);
   assert.equal(etat(f, 'F7').complete, true);
-  assert.deepEqual(M.phaseProgress(q, f, 'vol'), { done: 1, total: 4 });
+  assert.deepEqual(M.phaseProgress(q, f, 'vol'), { done: 1, total: 5 });
 });
 
 test('champs conditionnels, facultatifs et sans objet', () => {
@@ -98,7 +98,7 @@ test('parcours non engagé complet : plus rien à renseigner, la fiche est prêt
   M.setValue(q, f, 'lieu', 'Taillefer');
   M.tap(q, f, 'c1', 'non');
   M.tap(q, f, 'c2', 'non-engage');
-  assert.deepEqual(ids(M.resteAFaire(q, f), 'chaud'), [], 'C3 à C5 masquées ne sont pas attendues');
+  assert.deepEqual(ids(M.resteAFaire(q, f), 'chaud'), [], 'C3 à C6 masquées ne sont pas attendues');
   M.tap(q, f, 'ne1', 'meteo');
   M.tap(q, f, 'f14', 'aucune');
   var r = M.resteAFaire(q, f);
@@ -121,7 +121,7 @@ test('fiches à vérifier : un debrief non terminé indique ce qui lui reste', (
     v.nonTermines[0].raisons.map((x) => x.id),
     ['statut', 'reste']
   );
-  assert.match(v.nonTermines[0].raisons[1].l, /^Reste 17 questions/);
+  assert.match(v.nonTermines[0].raisons[1].l, /^Reste 19 questions/);
   M.finishAll(q, f);
   assert.equal(aVerifier(q, [f]).nonTermines.length, 0);
 });

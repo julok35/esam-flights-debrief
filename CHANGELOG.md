@@ -4,7 +4,13 @@ Versions de l'appli (semver). La version du questionnaire est suivie à part (`q
 
 ## 1.5.0 - 2026-11-29
 
-Cahier des charges v0.4. Questionnaire inchangé (version 2.1) : aucune question, option ni clé ajoutée, retirée ou reformulée.
+Cahier des charges v0.4, questionnaire 2.2. Les fiches saisies en 2.0 et 2.1 restent lisibles, modifiables, exportables et comptées : aucune clé ni valeur existante n'est renommée ou supprimée.
+
+- Questionnaire 2.2, météo (deux questions validées par le responsable le 2026-11-29, drone engagé seulement) :
+  - C6, à chaud : « Quelles conditions météo pendant le vol ? », choix multiple (vent fort ou rafales, pluie, neige, brouillard ou nuages bas, froid, forte chaleur, fort ensoleillement), option exclusive « Rien de notable ». Le debrief à chaud reste sous 15 touches.
+  - F15, à froid, phase Vol : « Quel effet la météo a-t-elle eu sur le vol ? », choix multiple (décollage retardé, vol écourté ou interrompu, zone non couverte, hauteur ou distance réduites, image dégradée, autonomie réduite), option exclusive « Aucun effet » ; « La météo correspondait-elle à la prévision ? » (oui ; non, pire ; non, meilleure ; pas de prévision consultée) ; commentaire.
+  - Note exportée : `c6`, `f15_effets` et `f15_prevision` ajoutés au frontmatter.
+  - Tableau de bord : thème Météo (conditions, effets, écart avec la prévision), avec le rappel de la météo citée ailleurs (quasi-incidents, non-engagement, préparation, vue masquée).
 
 - Ce qu'il reste à faire pour clore un debrief : chaque fiche non terminée indique les questions sans réponse ou incomplètes, phase par phase, et les champs de la fiche encore vides. Sur la carte de l'accueil (« Reste 7 questions (Vol 3, Retour 1...) »), dans la consultation, dans le tableau de bord, et en tête de l'écran de la note, où chaque ligne mène à la question. Le bouton pour clore est à cet endroit : « Clore le debrief » quand tout est renseigné, « Clore quand même » avec confirmation dans la page sinon. Rien n'est bloquant.
 - Avancement par phase : une question compte quand tous ses champs fermés attendus sont renseignés (une case « Pas d'indice exploitable » ou « Pas emportée » vaut réponse, une ligne de grille confirmée suffit). F7 n'est plus comptée quand aucun quasi-incident n'est signalé, ce qui laissait la phase Vol incomplète pour toujours. Deux indications ajoutées à `questionnaire.json` pour ce calcul, sans effet sur la saisie ni sur l'export : `facultatif` (obstacles repérés en F6) et `sansObjetSi` (« Maîtrisable par l'ESAM » en F13 quand rien n'aurait accéléré la recherche).
@@ -13,7 +19,7 @@ Cahier des charges v0.4. Questionnaire inchangé (version 2.1) : aucune question
   - indicateurs clés avec leur tendance (les derniers debriefs comparés aux précédents, à partir de 6 debriefs ; hausse ou baisse seulement pour un écart d'au moins 2 debriefs et 20 points) ;
   - évolution : debriefs par mois, par trimestre ou par année selon l'étendue, avec la part des quasi-incidents ou des non-engagements mise en avant, valeur de chaque colonne au toucher, et les chiffres en liste ;
   - « Ce qui revient » : les points signalés dans au moins 2 debriefs, du plus fréquent au moins fréquent, chacun avec sa part, sa tendance, sa série en cours et la liste des debriefs concernés ;
-  - récurrences par thème (sécurité des vols, préparation et mise en place, recherche, matériel, prospective), lues dans les réponses de C1, C2, C4, NE1, F1 à F11, F13 et F14 ;
+  - récurrences par thème (sécurité des vols, météo, préparation et mise en place, recherche, matériel, prospective), lues dans les réponses de C1, C2, C4, C6, NE1, F1 à F11 et F13 à F15 ;
   - période : tout, 12 derniers mois, ou une année ;
   - fiches à vérifier et détail de chaque question, comme avant.
 - Choix du rôle mis de côté : seul le pilote remplit les debriefs pour l'instant. Une fiche s'ouvre directement, sans écran de rôle ni pastille « Rôle », et les remarques de fin de phase ne demandent plus de rôle (elles sont notées « Pilote » dans la note). Le parcours à plusieurs rôles reste dans le code et dans les tests : réglage `CHOIX_ROLE` de `js/config.js`.

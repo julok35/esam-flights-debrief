@@ -6,7 +6,7 @@ Formulaire pour débriefer et capitaliser sur les vols drone de l'Équipe de Sec
 
 Sur le téléphone, ouvrir ce lien puis « Ajouter à l'écran d'accueil » pour l'installer : elle fonctionne ensuite sans réseau.
 
-- **À chaud**, sur place, en moins de 2 minutes : 5 questions sur un écran, réponses à toucher.
+- **À chaud**, sur place, en moins de 2 minutes : 6 questions sur un écran, réponses à toucher.
 - **À froid**, au calme : six phases (préparation, mise en place, vol, retour, dérushage, analyse), avancement par phase.
 - Parcours court quand le drone n'a pas été engagé.
 - **Ce qu'il reste à faire** : chaque debrief non terminé indique les questions sans réponse ou incomplètes, sur la carte de l'accueil et dans la fiche, avec un lien vers chacune et le bouton pour clore.
@@ -27,7 +27,7 @@ Site statique sans build, servi tel quel (GitHub Pages), sur le modèle de `julo
 
 | Fichier | Rôle |
 | --- | --- |
-| `questionnaire.json` | Questionnaire (version 2.1) : phases, questions, options, conditions, préremplissages. Seul fichier à modifier pour le faire évoluer |
+| `questionnaire.json` | Questionnaire (version 2.2) : phases, questions, options, conditions, préremplissages. Seul fichier à modifier pour le faire évoluer |
 | `index.html`, `app.css` | Page et styles (charte ESAM, thème clair et sombre) |
 | `js/app.js` | Écrans, navigation, enregistrement automatique, import, reste à faire, synchronisation |
 | `js/form.js` | Moteur de formulaire : dessine les questions du questionnaire |

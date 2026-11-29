@@ -77,6 +77,7 @@ function serie(base, has) {
 
 export var THEMES = [
   { id: 'securite', l: 'Sécurité des vols' },
+  { id: 'meteo', l: 'Météo' },
   { id: 'preparation', l: 'Préparation et mise en place' },
   { id: 'recherche', l: 'Recherche' },
   { id: 'materiel', l: 'Matériel' },
@@ -88,7 +89,8 @@ export var THEMES = [
  * 'items' : sous-champ `sub` des fiches d'un bloc répété (F7).
  * point : true si c'est un point à surveiller, classé dans « Ce qui revient » (false : simple constat).
  * engage : true pour ne compter que les debriefs où le drone a été engagé.
- * sauf : options ignorées (« Rien », « Tout était prêt »...). base : clés dont une réponse suffit pour compter la
+ * sauf : options ignorées (« Rien », « Tout était prêt »...). seulement : seules options retenues (la météo citée
+ * dans une autre question). base : clés dont une réponse suffit pour compter la
  * fiche dans la base (par défaut la clé du signal). si : condition sur une autre réponse. aussi : valeurs d'un bloc
  * répété ajoutées à celles du champ. libelles : libellé propre à une option. detail : précision par option, lue dans
  * un champ « par option » (F14 : aurait changé l'issue). */
@@ -124,6 +126,81 @@ export var SIGNAUX = [
     base: ['f6', 'f6_obstacles_reperes'],
     detail: { key: 'f6_obstacles_trajectoire', eq: 'sur-trajectoire', l: 'sur la trajectoire' },
     point: true
+  },
+  {
+    id: 'meteo-conditions',
+    theme: 'meteo',
+    l: 'Conditions météo pendant le vol',
+    court: 'Conditions météo',
+    type: 'options',
+    key: 'c6',
+    sauf: ['rien'],
+    point: true
+  },
+  {
+    id: 'meteo-effets',
+    theme: 'meteo',
+    l: 'Effet de la météo sur le vol',
+    court: 'Effet de la météo',
+    type: 'options',
+    key: 'f15_effets',
+    sauf: ['aucun'],
+    point: true
+  },
+  {
+    id: 'meteo-prevision',
+    theme: 'meteo',
+    l: 'Météo rencontrée et prévision',
+    court: 'Prévision météo',
+    type: 'options',
+    key: 'f15_prevision',
+    sauf: ['oui'],
+    libelles: {
+      'non-pire': 'Pire que la prévision',
+      'non-meilleure': 'Meilleure que la prévision'
+    },
+    point: true
+  },
+  // La météo citée dans d'autres questions : rappelée ici, déjà classée dans son thème d'origine
+  {
+    id: 'meteo-quasi',
+    theme: 'meteo',
+    l: 'Quasi-incidents liés à la météo',
+    type: 'options',
+    key: 'c1_categories',
+    base: ['c1'],
+    aussi: { key: 'f7', sub: 'categorie' },
+    seulement: ['meteo'],
+    libelles: { meteo: 'Quasi-incident de catégorie Météo' }
+  },
+  {
+    id: 'meteo-non-engage',
+    theme: 'meteo',
+    l: 'Drone non engagé à cause de la météo',
+    type: 'options',
+    key: 'ne1',
+    seulement: ['meteo'],
+    libelles: { meteo: 'Non engagé : météo' }
+  },
+  {
+    id: 'meteo-prepa',
+    theme: 'meteo',
+    l: 'Météo non préparée avant le décollage',
+    type: 'options',
+    key: 'f3_manque',
+    base: ['f3'],
+    seulement: ['meteo'],
+    libelles: { meteo: 'Météo absente de la préparation du pilote' }
+  },
+  {
+    id: 'meteo-vue',
+    theme: 'meteo',
+    l: 'Vue masquée par le brouillard ou les nuages',
+    type: 'options',
+    key: 'f4_masque',
+    base: ['f4'],
+    seulement: ['brouillard-nuages'],
+    libelles: { 'brouillard-nuages': 'Vue masquée par le brouillard ou les nuages' }
   },
   {
     id: 'materiel-depart',
@@ -409,7 +486,7 @@ function signal(q, s, fiches) {
   var sauf = s.sauf || [];
   var rows = optionsDuSignal(q, s, field)
     .filter(function (o) {
-      return sauf.indexOf(o.v) < 0;
+      return sauf.indexOf(o.v) < 0 && (!s.seulement || s.seulement.indexOf(o.v) >= 0);
     })
     .map(function (o) {
       var has = function (f) {

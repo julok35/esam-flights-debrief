@@ -4,7 +4,7 @@ version: 0.4
 date_maj: 2026-11-29
 statut: Brouillon
 responsable: Julien de Feydeau
-questionnaire_version: 2.1
+questionnaire_version: 2.2
 destinataire: Claude Code (développement)
 ---
 
@@ -59,7 +59,8 @@ Les réponses servent quatre usages, par ordre de priorité :
   - contrôles de cohérence C1 / F7 et C2 / F9, et bloc « Fiches à vérifier » dans les statistiques (section 6.10) ;
   - obstacles repérés à l'installation (F6) ;
   - F12 : durée de vol approximative à la place du volume en Go (section 6.8).
-- *Ajouts v0.4 (décision du responsable du 2026-11-29, questionnaire inchangé)* :
+- *Ajouts v0.4 (décision du responsable du 2026-11-29, questionnaire 2.2)* :
+  - météo : conditions pendant le vol à chaud (C6), effet sur le vol et écart avec la prévision à froid (F15) ;
   - ce qu'il reste à faire pour clore un debrief, visible à l'accueil et dans la fiche (section 5.5) ;
   - tableau de bord à la place de l'écran des statistiques : tendances et récurrences (section 6.11) ;
   - choix du rôle mis de côté (section 2).
@@ -105,7 +106,7 @@ Les réponses servent quatre usages, par ordre de priorité :
 
 ### 5.2 Debrief à chaud
 
-- Un seul écran, les 5 questions C1 à C5 visibles d'un coup ou en défilement court.
+- Un seul écran, les 6 questions C1 à C6 visibles d'un coup ou en défilement court.
 - Réponses à toucher uniquement, sauf le commentaire facultatif de C4. Objectif : moins de 2 minutes.
 - Le bouton « Terminer » enregistre la fiche et revient à l'accueil.
 
@@ -123,8 +124,8 @@ Les réponses servent quatre usages, par ordre de priorité :
 
 Si « non engagé » est coché en C2 :
 
-- C3, C4 et C5 sont masquées ;
-- à froid, seules la question NE1 (section 6.3) et la question F14 sont proposées.
+- C3, C4, C5 et C6 sont masquées ;
+- à froid, seules la question NE1 (section 6.3) et la question F14 sont proposées (F15 est masquée comme les autres questions de vol).
 
 ### 5.5 Reste à faire et clôture (v0.4)
 
@@ -137,7 +138,9 @@ Un debrief non terminé doit dire ce qu'il lui manque pour être clos.
 - **Clore** : le bouton est en tête de l'écran de la note. « Clore le debrief » quand tout est renseigné ; sinon « Clore quand même », avec une confirmation intégrée à la page qui rappelle le nombre de réponses manquantes. Rien n'est bloquant : une question peut rester sans réponse.
 - Ces règles s'appuient sur deux indications de `questionnaire.json`, sans effet sur la saisie ni sur l'export : `facultatif` et `sansObjetSi`.
 
-## 6. Questionnaire (version 2.1)
+## 6. Questionnaire (version 2.2)
+
+Version 2.2 (2026-11-29) : météo, avec deux questions validées par le responsable, C6 à chaud et F15 à froid. La météo n'apparaissait jusque-là que par morceaux (catégorie de quasi-incident en C1, raison de non-engagement en NE1, préparation en F3, brouillard en F4, abri et température en F6) : il manquait les conditions réelles du vol et leur effet. Les fiches saisies en 2.0 et 2.1 restent lisibles, modifiables, exportables et comptées ; les nouvelles clés (`c6`, `f15_effets`, `f15_prevision`) y sont simplement vides.
 
 Version 2.1 (2026-11-07) : confirmation C1 / F7, aide sous « Sans apport » en C2, obstacles repérés en F6, bandeau C2 / F9, durée de vol en F12. Les fiches saisies en 2.0 restent lisibles, modifiables, exportables et comptées dans les statistiques : aucune clé ni valeur existante n'est renommée ou supprimée, les nouvelles clés sont facultatives, et une fiche garde sa `questionnaire_version` d'origine tant qu'elle n'est pas modifiée.
 
@@ -156,7 +159,7 @@ Version 2.1 (2026-11-07) : confirmation C1 / F7, aide sous « Sans apport » en 
 | Date de l'intervention | Date | Aujourd'hui par défaut |
 | Numéro Pat'rouille | Texte | Facultatif à chaud |
 | Rôle de la personne qui saisit | Choix unique : pilote, copilote, auxiliaire, autre | Pilote par défaut |
-| Version du questionnaire | Automatique | 2.1 (version d'origine gardée tant que la fiche n'est pas modifiée) |
+| Version du questionnaire | Automatique | 2.2 (version d'origine gardée tant que la fiche n'est pas modifiée) |
 | Identifiant de fiche | Automatique | Unique, stable, sert à la reprise |
 
 ### 6.3 À chaud
@@ -197,6 +200,12 @@ Version 2.1 (2026-11-07) : confirmation C1 / F7, aide sous « Sans apport » en 
 - Niveau de la Power 2000 : curseur de 0 à 100 % par pas de 10, plus une option « pas emportée ».
 - Paires de batteries TB30 encore chargées et opérationnelles : compteur avec + et -, de 0 à 20.
 - Le nombre de batteries utilisées n'est pas demandé : il vient d'Airdata.
+
+**C6. « Quelles conditions météo pendant le vol ? »** (2.2, drone engagé seulement)
+- Usage : sécurité des vols, efficacité de la recherche.
+- Choix multiple : vent fort ou rafales, pluie, neige, brouillard ou nuages bas, froid (0 °C ou moins), forte chaleur, fort ensoleillement (sol chaud, peu de contraste thermique).
+- Option exclusive : rien de notable.
+- Notée à chaud, tant que le pilote l'a en tête : les relevés météo d'Airdata sont peu fiables en montagne. L'effet sur le vol est demandé à froid (F15).
 
 **NE1. « Pourquoi le drone n'a-t-il pas volé ? »** (uniquement si « non engagé »)
 - Choix multiple : météo ; réglementation (zone interdite, hélistation, autorisation) ; matériel indisponible ou en panne ; pas de télépilote disponible ; pas nécessaire ; contre-indiqué (risque pour l'équipe ou l'animal, hélicoptère en vol) ; autre.
@@ -279,6 +288,14 @@ Version 2.1 (2026-11-07) : confirmation C1 / F7, aide sous « Sans apport » en 
 - Choix multiple : analyse de l'image (infrarouge, zoom) ; vue directe sur le drone et surveillance de l'espace aérien ; liaison radio avec l'équipe ou la régulation ; gestion des batteries et du hot swap ; navigation (carte, coordonnées, PinPoint) ; gestion des tiers et du requérant ; autre.
 - Commentaire libre.
 
+**F15. « Quel effet la météo a-t-elle eu sur le vol ? »** (2.2)
+- Usage : sécurité des vols, efficacité de la recherche.
+- Effets, choix multiple : décollage retardé, vol écourté ou interrompu, zone non couverte, hauteur ou distance réduites, image dégradée (infrarouge, zoom), autonomie réduite.
+- Option exclusive : aucun effet.
+- « La météo correspondait-elle à la prévision ? », choix unique : oui ; non, pire ; non, meilleure ; pas de prévision consultée.
+- Commentaire libre.
+- L'identifiant suit la numérotation existante (F15), mais la question est placée en phase 3, après F10.
+
 ### 6.7 À froid, phase 4 : Retour
 
 **F11. « Au retour, as-tu constaté un dommage ou une anomalie sur le matériel ? »**
@@ -327,6 +344,7 @@ Le tableau de bord remplace l'écran des statistiques. Il est calculé sur l'app
 - **Ce qui revient** : les points à surveiller signalés dans au moins 2 debriefs, du plus fréquent au moins fréquent (8 au plus), chacun avec sa part des debriefs renseignés, sa tendance, sa série en cours (« les 3 derniers debriefs de suite »), la date du dernier, et la liste des debriefs concernés avec un lien vers chacun.
 - **Récurrences par thème**, lues dans les réponses fermées :
   - sécurité des vols : quasi-incidents par catégorie (C1 et F7), moment, gravité potentielle, ce qui a évité l'accident, obstacles repérés (F6) ;
+  - météo : conditions pendant le vol (C6), effet sur le vol et écart avec la prévision (F15), et le rappel de la météo citée ailleurs (quasi-incident de catégorie météo, non-engagement, météo absente de la préparation, vue masquée par le brouillard), sans la compter deux fois dans « Ce qui revient » ;
   - préparation et mise en place : matériel pas prêt (F1), informations manquantes (F2), préparation du pilote (F3), point de décollage et repositionnements (F5), vue masquée (F4), conditions du poste jugées « pas bien » (F6) ;
   - recherche : apports (C2), effets et gain de temps (F9), leviers pour accélérer (F13), pilote seul et tâches non couvertes (F10), raisons de non-engagement (NE1) ;
   - matériel : manques (C4), lignes jugées « pas bien » (F8), anomalies au retour (F11) ;
@@ -392,8 +410,8 @@ Ces traitements sont faits par Claude à partir des notes exportées. L'appli do
 
 Tests automatisés (Playwright, navigateur Chromium) au minimum :
 
-1. Le debrief à chaud complet (C1 à C5) se remplit en 15 touches au plus pour un cas avec un quasi-incident.
-2. Cocher « non engagé » masque C3 à C5 et réduit le debrief à froid à NE1 et F14.
+1. Le debrief à chaud complet (C1 à C6) se remplit en 15 touches au plus pour un cas avec un quasi-incident.
+2. Cocher « non engagé » masque C3 à C6 et réduit le debrief à froid à NE1 et F14.
 3. Une option exclusive désélectionne les autres options de sa question, et inversement.
 4. C4 refuse un troisième choix.
 5. Une catégorie cochée en C1 ouvre une fiche F7 correspondante à froid ; le bouton « ajouter » crée une fiche F7 vide.
@@ -431,4 +449,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.1 | 2026-10-19 | Création à partir du questionnaire v2.0 validé question par question. |
 | 0.2 | 2026-11-04 | Historique, statistiques, import groupé de notes Obsidian, synchronisation facultative entre appareils (Supabase). Questionnaire inchangé. |
 | 0.3 | 2026-11-07 | Questionnaire 2.1 : confirmation C1 / F7, aide « sans apport » en C2, obstacles repérés en F6, bandeau C2 / F9, F12 en durée de vol avec volume estimé, fiches à vérifier dans les statistiques. Compatibilité des fiches 2.0. |
-| 0.4 | 2026-11-29 | Reste à faire et clôture, tableau de bord (tendances, récurrences), choix du rôle mis de côté. Questionnaire inchangé (2.1). |
+| 0.4 | 2026-11-29 | Questionnaire 2.2 : météo (C6 à chaud, F15 à froid). Reste à faire et clôture, tableau de bord (tendances, récurrences), choix du rôle mis de côté. |

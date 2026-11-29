@@ -82,7 +82,7 @@ test('chaque signal suivi désigne un champ et un thème qui existent', () => {
             )
           : M.optionsOf(q, e.field);
     assert.ok(opts.length, s.id + ' : options');
-    for (var v of (s.sauf || []).concat(Object.keys(s.libelles || {})))
+    for (var v of (s.sauf || []).concat(s.seulement || [], Object.keys(s.libelles || {})))
       assert.ok(
         opts.some((o) => o.v === v),
         s.id + ' : option ' + v
