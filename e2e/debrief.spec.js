@@ -14,10 +14,22 @@ async function newFiche(page) {
   await expect(page.locator('#q-C1')).toBeVisible();
 }
 
-/** Ouvre une fiche existante depuis l'accueil avec le rôle donné. */
+/** Ouvre une fiche existante depuis l'accueil (sans écran de rôle : le choix du rôle est mis de côté). */
+async function openFiche(page) {
+  await page.goto('/');
+  await page.locator('#ficheList [data-act="ouvrir"]').first().click();
+  await expect(page.locator('.tabs')).toBeVisible();
+}
+
+/** Remet le choix du rôle sur cet appareil (réglage CHOIX_ROLE de js/config.js, forcé pour le test). */
+async function avecChoixDuRole(page) {
+  await page.addInitScript(() => localStorage.setItem('esam-debrief-choix-role', '1'));
+}
+
+/** Ouvre une fiche existante depuis l'accueil avec le rôle donné (choix du rôle activé). */
 async function openAs(page, role) {
   await page.goto('/');
-  await page.locator('#ficheList .btn', { hasText: 'Ouvrir' }).first().click();
+  await page.locator('#ficheList [data-act="ouvrir"]').first().click();
   await page.click('[data-role="' + role + '"]');
 }
 
@@ -32,7 +44,7 @@ function frontmatter(md) {
   return parse(/^---\n([\s\S]*?)\n---\n/.exec(md)[1]);
 }
 
-test('1. debrief à chaud complet (C1 à C5) en 15 touches au plus, avec un quasi-incident', async ({ page }) => {
+test('1. debrief à chaud complet (C1 à C6) en 15 touches au plus, avec un quasi-incident', async ({ page }) => {
   var taps = 0;
   var tap = async (loc) => {
     taps += 1;
@@ -51,11 +63,12 @@ test('1. debrief à chaud complet (C1 à C5) en 15 touches au plus, avec un quas
   await page.locator('#q-C5 input[type="range"]').fill('60');
   await tap(page.locator('#q-C5 .ct-btn[aria-label="Plus"]'));
   await tap(page.locator('#q-C5 .ct-btn[aria-label="Plus"]'));
+  await tap(chip(page, 'C6', 'vent'));
   await tap(page.locator('#finishHot'));
   expect(taps).toBeLessThanOrEqual(15);
 
   await expect(page.locator('#ficheList .badge')).toHaveText('À chaud fait');
-  await openAs(page, 'pilote');
+  await openFiche(page);
   var fm = frontmatter(await exportText(page));
   expect(fm).toMatchObject({
     c1: 'oui',
@@ -67,14 +80,15 @@ test('1. debrief à chaud complet (C1 à C5) en 15 touches au plus, avec un quas
     c4: ['portee-liaison'],
     c5_power2000: 60,
     c5_tb30: 2,
+    c6: ['vent'],
     statut: 'chaud-fait'
   });
 });
 
-test('2. « non engagé » masque C3 à C5 et réduit le debrief à froid à NE1 et F14', async ({ page }) => {
+test('2. « non engagé » masque C3 à C6 et réduit le debrief à froid à NE1 et F14', async ({ page }) => {
   await newFiche(page);
   await chip(page, 'C2', 'non-engage').click();
-  for (var id of ['C3', 'C4', 'C5']) await expect(page.locator('#q-' + id)).toBeHidden();
+  for (var id of ['C3', 'C4', 'C5', 'C6']) await expect(page.locator('#q-' + id)).toBeHidden();
   await expect(page.locator('#q-C1')).toBeVisible();
   var tabs = page.locator('.tabs .tab[data-phase]');
   await expect(tabs).toHaveCount(3);
@@ -174,6 +188,7 @@ test('6. grilles F6 et F8 : valeurs par défaut et préremplissage depuis C4', a
 });
 
 test('7. hors pilote, réponses du pilote en lecture seule, remarques modifiables', async ({ page }) => {
+  await avecChoixDuRole(page);
   await newFiche(page);
   await chip(page, 'C1', 'non').click();
   await page.click('#finishHot');
@@ -220,7 +235,6 @@ test("8. export puis réimport sur un navigateur vierge : fiche restituée à l'
   await p2.click('#importBox summary');
   await p2.fill('#importText', md);
   await p2.click('#importBtn');
-  await p2.click('[data-role="copilote"]');
   expect(await exportText(p2)).toBe(md);
   var state = await p2.evaluate(
     () =>
@@ -273,7 +287,7 @@ test("10. hors ligne après une première visite : l'appli s'ouvre, enregistre e
   await expect(page.locator('#saved')).toContainText('Enregistré à');
   await page.click('#finishHot');
   await expect(page.locator('#ficheList .card')).toHaveCount(1);
-  await openAs(page, 'pilote');
+  await openFiche(page);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   var md = await exportText(page);
   expect(md).toContain('c1: non');

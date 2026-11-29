@@ -27,6 +27,26 @@ export function h(tag, attrs) {
   return el;
 }
 
+/** Rangée de pastilles à choix unique (filtres) : options [{ v, l }], attribut data-<nom>. */
+export function choice(name, label, options, get, set) {
+  var lid = 'lbl-' + name;
+  var box = h('div', { class: 'chips small', role: 'group', 'aria-labelledby': lid, id: 'f-' + name });
+  function draw() {
+    box.textContent = '';
+    options.forEach(function (o) {
+      var attrs = { type: 'button', class: 'chip', 'aria-pressed': get() === o.v ? 'true' : 'false' };
+      attrs['data-' + name] = o.v;
+      attrs.onclick = function () {
+        set(o.v);
+        draw();
+      };
+      box.appendChild(h('button', attrs, o.l));
+    });
+  }
+  draw();
+  return h('div', { class: 'f' }, h('p', { class: 'f-l', id: lid }, label), box);
+}
+
 export function frDate(iso) {
   var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
   return m ? m[3] + '/' + m[2] + '/' + m[1] : '';

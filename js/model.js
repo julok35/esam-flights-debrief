@@ -1,5 +1,5 @@
 /* Règles du questionnaire, sans DOM (testées sous Node) : valeurs, conditions d'affichage, options exclusives,
- * préremplissages, fiches F7 ouvertes depuis C1, avancement par phase, statut de la fiche. */
+ * préremplissages, fiches F7 ouvertes depuis C1, avancement par phase, ce qui reste à renseigner, statut de la fiche. */
 import { APP_VERSION } from './version.js';
 import { DEBIT_GO_PAR_MIN } from './config.js';
 
@@ -490,14 +490,164 @@ export function phaseQuestions(q, fiche, phaseId) {
   });
 }
 
-export function phaseProgress(q, fiche, phaseId) {
-  var qs = phaseQuestions(q, fiche, phaseId);
+/* ---------- Ce qui reste à renseigner avant de clore ---------- */
+
+function sansGuillemets(s) {
+  return String(s || '')
+    .replace(/^« /, '')
+    .replace(/ »$/, '');
+}
+
+/** Bloc répété (F7) à détailler : une catégorie cochée en C1 l'a ouvert, ou une fiche a été ajoutée à la main. */
+function repeatAttendu(q, f, fiche) {
+  var seeds = f.seedFrom ? effective(q, f.seedFrom, fiche) : null;
+  return !isEmpty(seeds) || !isEmpty(fiche.answers[f.key]);
+}
+
+/**
+ * Champ dont une réponse est attendue : fermé, visible, ni facultatif ni sans objet. Les commentaires libres et les
+ * cases exclusives (« Pas d'indice exploitable », « Pas emportée ») ne sont jamais attendus pour eux-mêmes.
+ */
+function champAttendu(q, f, fiche) {
+  if (f.type === 'text' || f.type === 'flag' || f.ancien || f.facultatif) return false;
+  if (!fieldVisible(q, f.key, fiche)) return false;
+  if (f.sansObjetSi && testCond(f.sansObjetSi, effective(q, f.sansObjetSi.key, fiche))) return false;
+  if (f.type === 'repeat') return repeatAttendu(q, f, fiche);
+  if (f.type === 'perOption') return perOptionRows(q, f, fiche).length > 0;
+  return true;
+}
+
+/** Ce qui manque à un champ attendu (libellé court), ou null s'il est renseigné. */
+function champManque(q, qu, f, fiche) {
+  var a = fiche.answers;
+  // Une case qui efface ce champ vaut réponse (C3 « Pas d'indice exploitable », C5 « Pas emportée »)
+  var remplace = qu.fields.some(function (g) {
+    return g.clears && g.clears.indexOf(f.key) >= 0 && !isEmpty(effective(q, g.key, fiche));
+  });
+  if (remplace) return null;
+  if (f.type === 'repeat') {
+    var n = (a[f.key] || []).filter(function (it) {
+      return itemEmpty(f, it);
+    }).length;
+    return n ? n + ' ' + f.itemLabel.toLowerCase() + (n > 1 ? 's' : '') + ' à détailler' : null;
+  }
+  if (f.type === 'perOption') {
+    var cur = a[f.key] || {};
+    var rows = perOptionRows(q, f, fiche).filter(function (o) {
+      return !cur[o.v];
+    });
+    if (!rows.length) return null;
+    return (
+      sansGuillemets(f.l) +
+      ' (' +
+      rows
+        .map(function (o) {
+          return o.l;
+        })
+        .join(', ') +
+      ')'
+    );
+  }
+  if (!isEmpty(a[f.key])) return null;
+  if (f.type === 'grid') return 'Grille : au moins une ligne à confirmer';
+  return sansGuillemets(fieldLabel(f, fiche)) || 'Réponse';
+}
+
+/**
+ * État d'une question visible. attendue : au moins un champ demande une réponse (F7 sans quasi-incident signalé est
+ * sans objet) ; complete : rien ne manque ; entamee : au moins une saisie ; manques : libellés de ce qui manque.
+ */
+export function questionEtat(q, qu, fiche) {
+  var attendus = 0;
+  var manques = [];
+  qu.fields.forEach(function (f) {
+    if (!champAttendu(q, f, fiche)) return;
+    attendus += 1;
+    var m = champManque(q, qu, f, fiche);
+    if (m) manques.push(m);
+  });
   return {
-    done: qs.filter(function (qu) {
-      return questionAnswered(q, qu, fiche);
-    }).length,
-    total: qs.length
+    attendue: attendus > 0,
+    complete: manques.length === 0,
+    entamee: questionAnswered(q, qu, fiche),
+    manques: manques
   };
+}
+
+/** Avancement d'une phase : questions complètes sur questions attendues. */
+export function phaseProgress(q, fiche, phaseId) {
+  var etats = phaseQuestions(q, fiche, phaseId)
+    .map(function (qu) {
+      return questionEtat(q, qu, fiche);
+    })
+    .filter(function (e) {
+      return e.attendue;
+    });
+  return {
+    done: etats.filter(function (e) {
+      return e.complete;
+    }).length,
+    total: etats.length
+  };
+}
+
+/**
+ * Ce qui reste à renseigner pour clore le debrief : champs d'en-tête vides, puis questions sans réponse ou
+ * incomplètes, phase par phase. Rien n'est bloquant : la liste sert à savoir quoi compléter.
+ */
+export function resteAFaire(q, fiche) {
+  var entete = q.entete
+    .filter(function (f) {
+      return isEmpty(fiche.answers[f.key]);
+    })
+    .map(function (f) {
+      return { key: f.key, l: f.l };
+    });
+  var phases = [];
+  var nb = 0;
+  visiblePhases(q, fiche).forEach(function (p) {
+    var qs = [];
+    phaseQuestions(q, fiche, p.id).forEach(function (qu) {
+      var e = questionEtat(q, qu, fiche);
+      if (e.attendue && !e.complete)
+        qs.push({ id: qu.id, titre: sansGuillemets(qu.titre), entamee: e.entamee, manques: e.manques });
+    });
+    if (!qs.length) return;
+    nb += qs.length;
+    phases.push({ id: p.id, l: (p.n ? p.n + '. ' : '') + p.l, court: p.court, questions: qs });
+  });
+  return { entete: entete, phases: phases, questions: nb, total: nb + entete.length };
+}
+
+/** Résumé en une ligne, pour un debrief non terminé : « Reste 5 questions (Prépa 3, Vol 2) et 1 champ de la fiche (Numéro Pat'rouille) ». */
+export function resteResume(r) {
+  if (!r.total) return 'Tout est renseigné, reste à clore';
+  var parts = [];
+  if (r.questions)
+    parts.push(
+      r.questions +
+        (r.questions > 1 ? ' questions' : ' question') +
+        ' (' +
+        r.phases
+          .map(function (p) {
+            return p.court + ' ' + p.questions.length;
+          })
+          .join(', ') +
+        ')'
+    );
+  if (r.entete.length)
+    parts.push(
+      r.entete.length +
+        (r.entete.length > 1 ? ' champs' : ' champ') +
+        ' de la fiche (' +
+        r.entete
+          .map(function (f) {
+            return f.l;
+          })
+          .join(', ') +
+        ')'
+    );
+  return 'Reste ' + parts.join(' et ');
 }
 
 export function statutLabel(q, v) {

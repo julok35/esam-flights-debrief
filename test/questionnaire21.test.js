@@ -20,22 +20,22 @@ function bloc(st, qid, l) {
   return undefined;
 }
 
-test('questionnaire en version 2.1', () => {
-  assert.equal(q.version, '2.1');
+test('questionnaire en version 2.2 (les règles de la 2.1 restent en place)', () => {
+  assert.equal(q.version, '2.2');
 });
 
 /* ---------- Compatibilité 2.0 ---------- */
 
-test('fiche 2.0 : version d’origine gardée tant qu’elle n’est pas modifiée, 2.1 dès la première modification', () => {
+test('fiche 2.0 : version d’origine gardée tant qu’elle n’est pas modifiée, version courante dès la première modification', () => {
   var f = fiche20();
   var md = toMarkdown(q, f);
   assert.equal(fmOf(md).questionnaire_version, '2.0');
   assert.match(md, /questionnaire v2\.0/);
   M.setValue(q, f, 'f13_commentaire', 'Complément');
-  assert.equal(f.questionnaire_version, '2.1');
+  assert.equal(f.questionnaire_version, q.version);
   var g = fiche20();
   M.addRemark(q, g, 'vol', 'auxiliaire');
-  assert.equal(g.questionnaire_version, '2.1', 'une remarque est une modification');
+  assert.equal(g.questionnaire_version, q.version, 'une remarque est une modification');
 });
 
 test('fiche 2.0 : aucune clé ni valeur renommée ou supprimée à la lecture et à l’export', () => {

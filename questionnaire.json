@@ -1,5 +1,5 @@
 {
-  "version": "2.1",
+  "version": "2.2",
   "titre": "Debrief des vols drone ESAM",
   "roles": [
     { "v": "pilote", "l": "Pilote" },
@@ -210,6 +210,29 @@
           "l": "Paires de batteries TB30 encore chargées et opérationnelles",
           "min": 0,
           "max": 20
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "phase": "chaud",
+      "parcours": "engage",
+      "titre": "« Quelles conditions météo pendant le vol ? »",
+      "usage": "Sécurité des vols, efficacité de la recherche",
+      "fields": [
+        {
+          "key": "c6",
+          "type": "multi",
+          "options": [
+            { "v": "vent", "l": "Vent fort ou rafales" },
+            { "v": "pluie", "l": "Pluie" },
+            { "v": "neige", "l": "Neige" },
+            { "v": "brouillard-nuages", "l": "Brouillard ou nuages bas" },
+            { "v": "froid", "l": "Froid (0 °C ou moins)" },
+            { "v": "chaleur", "l": "Forte chaleur" },
+            { "v": "ensoleillement", "l": "Fort ensoleillement (sol chaud, peu de contraste thermique)" },
+            { "v": "rien", "l": "Rien de notable", "exclusive": true }
+          ]
         }
       ]
     },
@@ -456,6 +479,7 @@
           "key": "f6_obstacles_reperes",
           "type": "multi",
           "l": "Obstacles repérés à l'installation",
+          "facultatif": true,
           "aide": "Facultatif. Un obstacle hors trajectoire n'est pas un quasi-incident.",
           "options": [
             { "v": "ligne-electrique", "l": "Ligne électrique" },
@@ -648,6 +672,40 @@
       ]
     },
     {
+      "id": "F15",
+      "phase": "vol",
+      "parcours": "engage",
+      "titre": "« Quel effet la météo a-t-elle eu sur le vol ? »",
+      "usage": "Sécurité des vols, efficacité de la recherche",
+      "fields": [
+        {
+          "key": "f15_effets",
+          "type": "multi",
+          "options": [
+            { "v": "decollage-retarde", "l": "Décollage retardé" },
+            { "v": "vol-ecourte", "l": "Vol écourté ou interrompu" },
+            { "v": "zone-non-couverte", "l": "Zone non couverte" },
+            { "v": "hauteur-distance-reduites", "l": "Hauteur ou distance réduites" },
+            { "v": "image-degradee", "l": "Image dégradée (infrarouge, zoom)" },
+            { "v": "autonomie-reduite", "l": "Autonomie réduite" },
+            { "v": "aucun", "l": "Aucun effet", "exclusive": true }
+          ]
+        },
+        {
+          "key": "f15_prevision",
+          "type": "single",
+          "l": "« La météo correspondait-elle à la prévision ? »",
+          "options": [
+            { "v": "oui", "l": "Oui" },
+            { "v": "non-pire", "l": "Non, pire" },
+            { "v": "non-meilleure", "l": "Non, meilleure" },
+            { "v": "pas-de-prevision", "l": "Pas de prévision consultée" }
+          ]
+        },
+        { "key": "f15_commentaire", "type": "text", "multiline": true, "l": "Commentaire" }
+      ]
+    },
+    {
       "id": "F11",
       "phase": "retour",
       "parcours": "engage",
@@ -730,6 +788,7 @@
           "key": "f13_maitrisable",
           "type": "single",
           "l": "Maîtrisable par l'ESAM",
+          "sansObjetSi": { "key": "f13_levier", "eq": "rien" },
           "options": [
             { "v": "oui", "l": "Oui" },
             { "v": "en-partie", "l": "En partie" },

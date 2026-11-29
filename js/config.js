@@ -12,3 +12,9 @@ export var SUPABASE_KEY = 'sb_publishable_qhGlwAyyo2r1jVy4adcj_Q_zq2hPNzT';
 export var DEBIT_GO_PAR_MIN = 1;
 // Tant que le débit n'est pas mesuré, l'estimation est signalée comme provisoire dans l'appli et dans la note
 export var DEBIT_A_CALIBRER = true;
+
+/* Choix du rôle à l'ouverture d'une fiche (pilote, copilote, auxiliaire, autre). Mis de côté le 2026-11-29 : seul le
+ * pilote remplit les debriefs pour l'instant. À false, toute fiche s'ouvre directement en pilote, sans écran de rôle,
+ * et les remarques de fin de phase ne demandent plus de rôle. Repasser à true pour retrouver le parcours à plusieurs
+ * rôles (lecture seule hors pilote, remarques du second), toujours présent et testé. */
+export var CHOIX_ROLE = false;

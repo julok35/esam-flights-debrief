@@ -530,7 +530,7 @@ function positionButton(ctx, key, reg) {
 export function renderEntete(ctx, reg) {
   return h(
     'section',
-    { class: 'q entete' },
+    { class: 'q entete', id: 'q-entete' },
     h('h2', { class: 'q-t' }, 'Fiche'),
     titrePreview(ctx, reg),
     ctx.q.entete.map(function (f) {
@@ -660,9 +660,11 @@ function alerteC2F9(ctx, reg) {
   return box;
 }
 
-/** Remarques du second, en fin de phase : modifiables quel que soit le rôle. */
+/** Remarques en fin de phase : modifiables quel que soit le rôle. Avec le choix du rôle (ctx.choixRole), ce sont
+ * les remarques du second, chacune avec son rôle ; sans lui, de simples remarques du pilote. */
 export function renderRemarks(ctx, phaseId, reg) {
   var q = ctx.q;
+  var choix = !ctx.choixRole || ctx.choixRole();
   var list = h('div', { class: 'rem-list' });
   var sig = null;
   var inner = [];
@@ -672,7 +674,8 @@ export function renderRemarks(ctx, phaseId, reg) {
       type: 'button',
       class: 'btn sec',
       onclick: function () {
-        var role = ctx.role() === 'pilote' ? 'copilote' : ctx.role();
+        // Sans choix du rôle, c'est le pilote qui écrit ; sinon la remarque est celle du second
+        var role = !choix ? 'pilote' : ctx.role() === 'pilote' ? 'copilote' : ctx.role();
         var r = M.addRemark(q, ctx.fiche(), phaseId, role);
         ctx.commit();
         var ta = list.querySelector('[data-rem="' + r.id + '"] textarea');
@@ -727,8 +730,8 @@ export function renderRemarks(ctx, phaseId, reg) {
           h(
             'div',
             { class: 'rem-card', 'data-rem': r.id },
-            h('p', { class: 'f-l', id: lid }, 'Rôle'),
-            chips(free, { type: 'single' }, ctx.q.roles, roleB, lid, inner),
+            choix ? h('p', { class: 'f-l', id: lid }, 'Rôle') : null,
+            choix ? chips(free, { type: 'single' }, ctx.q.roles, roleB, lid, inner) : null,
             h('label', { class: 'f-l', for: tid }, 'Remarque'),
             textInput(free, { type: 'text', multiline: true }, txtB, tid, inner, true),
             confirmButton('Supprimer la remarque', 'Confirmer la suppression', function () {
@@ -746,8 +749,14 @@ export function renderRemarks(ctx, phaseId, reg) {
   return h(
     'section',
     { class: 'q remarks', 'data-remarks': phaseId },
-    h('h2', { class: 'q-t' }, 'Remarques du second'),
-    h('p', { class: 'hint' }, 'Copilote, auxiliaire ou autre : ce que tu as vu, sans modifier les réponses du pilote.'),
+    h('h2', { class: 'q-t' }, choix ? 'Remarques du second' : 'Remarques'),
+    h(
+      'p',
+      { class: 'hint' },
+      choix
+        ? 'Copilote, auxiliaire ou autre : ce que tu as vu, sans modifier les réponses du pilote.'
+        : 'Facultatif : ce que tu veux ajouter sur cette phase.'
+    ),
     list,
     add
   );

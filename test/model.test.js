@@ -61,7 +61,7 @@ test("C5 : « pas emportée » et le niveau de la Power 2000 s'excluent", () => 
   assert.equal(f.answers.c5_power2000_absente, undefined);
 });
 
-test('non engagé : C3 à C5 masquées, à froid seulement NE1 et F14', () => {
+test('non engagé : C3 à C6 masquées, à froid seulement NE1 et F14', () => {
   var f = M.newFiche(q);
   M.tap(q, f, 'c2', 'non-engage');
   var hot = M.phaseQuestions(q, f, 'chaud').map((x) => x.id);
@@ -74,7 +74,7 @@ test('non engagé : C3 à C5 masquées, à froid seulement NE1 et F14', () => {
   assert.equal(M.phaseQuestions(q, f, 'non-engage').length, 0);
   assert.deepEqual(
     M.phaseQuestions(q, f, 'chaud').map((x) => x.id),
-    ['C1', 'C2', 'C3', 'C4', 'C5']
+    ['C1', 'C2', 'C3', 'C4', 'C5', 'C6']
   );
 });
 
