@@ -247,7 +247,7 @@ test('12 derniers mois : de date à date', () => {
   );
 });
 
-test('indicateurs : tendance sur les taux quand il y a assez de recul, jamais sur « terminés »', () => {
+test('indicateurs : tendance sur les taux quand il y a assez de recul, jamais sur un cumul', () => {
   var oui = (f) => M.tap(q, f, 'c1', 'oui');
   var non = (f) => M.tap(q, f, 'c1', 'non');
   var l = [non, non, non, oui, oui, oui].map((fn, i) => mk('2026-0' + (i + 1) + '-10', fn));
@@ -255,9 +255,7 @@ test('indicateurs : tendance sur les taux quand il y a assez de recul, jamais su
   assert.deepEqual(k('quasi', l).tendance, { sens: 'hausse', recents: 3, precedents: 0, k: 3 });
   assert.equal(k('quasi', l).v, '50 %');
   assert.equal(k('quasi', l).detail, '3 sur 6 renseignés');
-  assert.equal(k('engages', l).tendance.sens, 'stable');
-  assert.equal(k('engages', l).detail, '6 sur 6');
-  assert.equal(k('termines', l).tendance, null);
+  assert.equal(k('grave', l).tendance.sens, 'stable');
   assert.equal(k('quasi', l.slice(0, 5)).tendance, null);
   assert.equal(k('total', l).tendance, undefined);
 });

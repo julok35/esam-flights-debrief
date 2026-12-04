@@ -119,7 +119,7 @@ test('tableau de bord : indicateurs, debriefs par mois, détail par question et 
   await importAll(page);
   await page.click('#statsBtn');
   await expect(page.locator('[data-kpi="total"] .kpi-v')).toHaveText('3');
-  await expect(page.locator('[data-kpi="engages"] .kpi-v')).toHaveText('67 %');
+  await expect(page.locator('[data-kpi="engages"]')).toHaveCount(0);
   await expect(page.locator('[data-kpi="quasi"] .kpi-d')).toHaveText('1 sur 3 renseignés');
   await expect(page.locator('[data-kpi="gain"] .kpi-v')).toHaveText('50 %');
   await expect(page.locator('#statsMois .bar')).toHaveCount(14); // août 2025 à septembre 2026

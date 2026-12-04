@@ -50,16 +50,43 @@ test('résumé de la fiche', () => {
 
 test('indicateurs : bases de calcul limitées aux fiches renseignées', () => {
   var list = [
-    mk('2026-01-05', { c1: 'oui', c2: ['localisation-animal'], f9_gain: 'plus-1h' }),
-    mk('2026-01-20', { c1: 'non', c2: ['sans-apport'], f9_gain: 'impossible-a-dire' }),
+    mk('2026-01-05', {
+      c1: 'oui',
+      c2: ['localisation-animal'],
+      f9_gain: 'plus-1h',
+      f12_duree_min: 95,
+      f1: ['tout-pret'],
+      f3: 'complete',
+      f13_levier: 'information',
+      f13_maitrisable: 'en-partie'
+    }),
+    mk('2026-01-20', {
+      c1: 'non',
+      c2: ['sans-apport'],
+      f9_gain: 'impossible-a-dire',
+      f12_duree_min: 20,
+      f1: ['tout-pret'],
+      f3: 'partielle',
+      f13_levier: 'rien'
+    }),
     mk('2026-03-02', { c2: ['non-engage'] })
   ];
+  // Quasi-incident décrit en F7, de gravité potentielle « perte du drone »
+  list[0].answers.f7 = [{ id: 'a', categorie: 'obstacle', gravite: 'perte-drone' }];
   var k = {};
   computeStats(q, list).kpis.forEach((x) => (k[x.id] = x));
   assert.equal(k.total.v, '3');
-  assert.equal(k.engages.detail, '2 sur 3');
-  assert.equal(k.apport.v, '50 %');
+  // Retirés : drone engagé, vols avec apport, debriefs terminés
+  assert.ok(!k.engages && !k.apport && !k.termines);
+  assert.equal(k.localisation.v, '50 %');
+  assert.equal(k.localisation.detail, '1 sur 2 vols renseignés');
   assert.equal(k.quasi.detail, '1 sur 2 renseignés');
+  assert.equal(k.grave.detail, '1 sur 2 renseignés');
+  assert.equal(k.prepa.detail, '1 sur 2 renseignés');
+  assert.equal(k.freins.detail, '1 sur 2 renseignés');
+  assert.equal(k.heures.v, '1 h 55');
+  assert.equal(k.heures.detail, 'sur 2 vols renseignés');
+  assert.equal(k.heures.tendance, undefined);
   assert.equal(k.gain.detail, '1 sur 1 estimés');
   // Sans aucune estimation du gain de temps : indicateur absent
   assert.ok(!computeStats(q, [list[2]]).kpis.some((x) => x.id === 'gain'));

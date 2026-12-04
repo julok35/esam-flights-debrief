@@ -14,7 +14,7 @@ import {
   indexFields,
   valeurRetenue
 } from './model.js';
-import { avecQuasiIncident, quasiIncidentRenseigne } from './coherence.js';
+import { avecQuasiIncident, quasiIncidentRenseigne, quasiIncidentsDecrits } from './coherence.js';
 import { tendance, chrono } from './tendances.js';
 
 export function pct(n, d) {
@@ -173,50 +173,134 @@ function taux(id, l, base, pred, suffixe) {
   };
 }
 
-/** Indicateurs clés, chacun avec sa valeur, sa base, une phrase lisible et sa tendance quand il y a assez de recul. */
+/** Durée en clair : « 45 min », « 3 h », « 3 h 25 ». */
+export function duree(min) {
+  var h = Math.floor(min / 60),
+    m = min % 60;
+  if (!h) return m + ' min';
+  return h + ' h' + (m ? ' ' + (m < 10 ? '0' : '') + m : '');
+}
+
+// Gravités de F7 qui font d'un quasi-incident un quasi-incident grave
+var GRAVES = ['perte-drone', 'danger-personne'];
+
+/**
+ * Indicateurs clés, chacun avec sa valeur, sa base, une phrase lisible et sa tendance quand il y a assez de recul.
+ * Ils portent sur le résultat des missions, la sécurité et la préparation (pas sur l'usage de l'appli) :
+ * animal localisé par le drone, quasi-incidents (dont graves), départs mal préparés, freins maîtrisables par l'ESAM,
+ * heures de vol cumulées et gain de temps.
+ */
 export function kpis(q, fiches) {
   var idx = indexFields(q);
   var out = [];
-  var total = fiches.length;
-  out.push({ id: 'total', l: 'Debriefs', v: String(total), detail: '' });
-  var engage = function (f) {
-    return !nonEngage(q, f);
+  var a = function (key, f) {
+    return !isEmpty(effective(q, key, f));
   };
-  var eng = fiches.filter(engage);
-  var k = taux('engages', 'Drone engagé', fiches, engage, '');
-  delete k.base; // toujours affiché, même sans fiche
-  out.push(k);
+  out.push({ id: 'total', l: 'Debriefs', v: String(fiches.length), detail: '' });
+  var eng = fiches.filter(function (f) {
+    return !nonEngage(q, f);
+  });
   if (idx.c2)
     out.push(
       taux(
-        'apport',
-        'Vols avec apport',
+        'localisation',
+        'Animal localisé par le drone',
         eng.filter(function (f) {
-          return !isEmpty(effective(q, 'c2', f));
+          return a('c2', f);
         }),
         function (f) {
-          return effective(q, 'c2', f).some(function (v) {
-            return v !== 'sans-apport';
-          });
+          return effective(q, 'c2', f).indexOf('localisation-animal') >= 0;
         },
         'vols renseignés'
       )
     );
+  var baseQuasi = fiches.filter(function (f) {
+    return quasiIncidentRenseigne(q, f);
+  });
   if (idx.c1)
     // C1 à « Oui » ou quasi-incident décrit en F7 (une fiche à « Non » avec un incident décrit compte aussi)
     out.push(
       taux(
         'quasi',
         'Avec quasi-incident',
-        fiches.filter(function (f) {
-          return quasiIncidentRenseigne(q, f);
-        }),
+        baseQuasi,
         function (f) {
           return avecQuasiIncident(q, f);
         },
         'renseignés'
       )
     );
+  if (idx.f7)
+    // Au moins un quasi-incident décrit en F7 avec une gravité potentielle « perte du drone » ou « danger pour une personne »
+    out.push(
+      taux(
+        'grave',
+        'Quasi-incident grave',
+        baseQuasi,
+        function (f) {
+          return quasiIncidentsDecrits(q, f).some(function (it) {
+            return GRAVES.indexOf(it.gravite) >= 0;
+          });
+        },
+        'renseignés'
+      )
+    );
+  if (idx.f1 || idx.f3)
+    // Matériel pas prêt au départ (F1) ou préparation du pilote partielle ou pas faite (F3)
+    out.push(
+      taux(
+        'prepa',
+        'Départ mal préparé',
+        fiches.filter(function (f) {
+          return a('f1', f) || a('f3', f);
+        }),
+        function (f) {
+          var f1 = effective(q, 'f1', f) || [];
+          var f3 = effective(q, 'f3', f);
+          return (
+            f1.some(function (v) {
+              return v !== 'tout-pret';
+            }) || ['partielle', 'pas-faite'].indexOf(f3) >= 0
+          );
+        },
+        'renseignés'
+      )
+    );
+  if (idx.f13_levier)
+    // Un levier aurait accéléré la recherche (F13) et l'ESAM peut agir dessus, au moins en partie
+    out.push(
+      taux(
+        'freins',
+        "Frein maîtrisable par l'ESAM",
+        fiches.filter(function (f) {
+          return a('f13_levier', f);
+        }),
+        function (f) {
+          return (
+            effective(q, 'f13_levier', f) !== 'rien' &&
+            ['oui', 'en-partie'].indexOf(effective(q, 'f13_maitrisable', f)) >= 0
+          );
+        },
+        'renseignés'
+      )
+    );
+  if (idx.f12_duree_min) {
+    // Somme des durées de vol (F12) : pas de tendance sur un cumul
+    var vols = fiches.filter(function (f) {
+      return a('f12_duree_min', f);
+    });
+    var min = vols.reduce(function (s, f) {
+      return s + (+effective(q, 'f12_duree_min', f) || 0);
+    }, 0);
+    out.push({
+      id: 'heures',
+      l: 'Heures de vol cumulées',
+      v: duree(min),
+      detail:
+        'sur ' + vols.length + ' vol' + (vols.length > 1 ? 's' : '') + ' renseigné' + (vols.length > 1 ? 's' : ''),
+      base: vols.length
+    });
+  }
   if (idx.f9_gain)
     out.push(
       taux(
@@ -232,18 +316,6 @@ export function kpis(q, fiches) {
         'estimés'
       )
     );
-  var term = taux(
-    'termines',
-    'Debriefs terminés',
-    fiches,
-    function (f) {
-      return f.statut === 'termine';
-    },
-    ''
-  );
-  // Les debriefs récents sont naturellement moins souvent terminés : pas de tendance sur cet indicateur
-  term.tendance = null;
-  out.push(term);
   // Un indicateur sans aucune réponse sur la période n'est pas affiché (pas de « 0 % sur 0 »)
   return out.filter(function (k) {
     return k.base === undefined || k.base > 0;
