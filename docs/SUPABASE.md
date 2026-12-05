@@ -103,21 +103,32 @@ Supabase met en pause un projet gratuit qui n'a pas reçu assez de requêtes pen
 e-mail d'avertissement (« Your Supabase Project is going to be paused »). Quelques synchronisations isolées ne
 suffisent pas toujours : l'avertissement du 14 novembre 2026 est arrivé moins de 6 jours après la dernière.
 
-Pour que cela n'arrive pas, un **battement** envoie une requête à la base chaque jour, même quand personne n'ouvre
-l'appli :
+Supabase ne publie pas de seuil : sa documentation parle de « quelques requêtes par jour » sur la base pendant la
+semaine écoulée, sans garantie. Une seule requête par jour ne suffit pas : avec un battement quotidien en place depuis
+le 14 novembre (un passage réussi chaque jour, vérifié dans les journaux du projet), l'avertissement est revenu le
+21 novembre 2026.
+
+Pour que cela n'arrive pas, un **battement** envoie des requêtes à la base plusieurs fois par jour, même quand
+personne n'ouvre l'appli :
 
 - [`.github/workflows/battement-supabase.yml`](../.github/workflows/battement-supabase.yml) : atelier GitHub Actions
-  planifié tous les jours (05 h 17 UTC), qui lance [`scripts/battement.js`](../scripts/battement.js). Il se réactive
-  lui-même à chaque passage, car GitHub suspend les planifications d'un dépôt resté 60 jours sans activité.
+  planifié toutes les 6 heures (minute 17 UTC, GitHub le lance parfois avec plusieurs heures de retard), qui lance
+  [`scripts/battement.js`](../scripts/battement.js) : 3 requêtes à 5 secondes d'intervalle, soit une douzaine par
+  jour. Il se réactive lui-même à chaque passage, car GitHub suspend les planifications d'un dépôt resté 60 jours
+  sans activité.
 - [`supabase/migrations/20261114120000_battement.sql`](../supabase/migrations/20261114120000_battement.sql) : fonction
   `battement()` de la base, appelée avec la clé publique. Elle renvoie l'heure de la base et ne lit ni ne modifie
   aucune donnée. **À exécuter une fois dans le SQL Editor**, comme le script des tables.
 
 L'appli n'envoie rien de plus : le battement part de GitHub, pas des téléphones.
 
-**Vérifier** : sur GitHub, onglet **Actions**, **Battement Supabase**. Un passage vert par jour ; **Run workflow**
-le lance à la main. En cas d'échec, GitHub envoie un e-mail et le journal du passage dit quoi faire (fonction absente
+**Vérifier** : sur GitHub, onglet **Actions**, **Battement Supabase**. Quatre passages verts par jour ;
+**Run workflow** le lance à la main. En cas d'échec, GitHub envoie un e-mail et le journal du passage dit quoi faire (fonction absente
 de la base, projet en pause).
+
+**Si l'avertissement revient malgré tout** : ouvrir le projet dans le tableau de bord Supabase compte aussi comme
+activité, et le battement signale la pause par un passage rouge. La seule garantie est l'offre payante (Pro), qui
+n'est jamais mise en pause.
 
 **Si le projet est quand même en pause** : tableau de bord Supabase, **Restore project** (possible pendant 90 jours ;
 au-delà, les données ne sont plus récupérables que par une sauvegarde à télécharger). Les fiches restent sur les
@@ -130,7 +141,7 @@ téléphones et repartent à la synchronisation suivante.
 | « Ton adresse n'est pas encore dans la liste des membres » | Ajouter l'adresse dans `membres` (étape 3), en minuscules. |
 | « La table des fiches est absente » | Relancer le script SQL (étape 2). |
 | « Code incorrect ou expiré » | Le code vaut une heure et une seule fois : en demander un nouveau. |
-| « Trop de demandes » | Limite d'envoi d'e-mails atteinte : attendre, ou configurer un SMTP. |
+| « Limite d'envoi d'e-mails atteinte » | Sans SMTP personnel, Supabase envoie 2 e-mails par heure pour tout le projet : attendre une heure, ou configurer un SMTP (la limite se règle alors dans Authentication, Rate Limits). |
 | « Lien de connexion refusé » | Lien déjà utilisé ou expiré, ou adresse de l'appli absente des Redirect URLs (étape 4). |
 | E-mail « Your Supabase Project is going to be paused » | Vérifier le battement (« Éviter la mise en pause ») ; ouvrir l'appli connectée relance aussi l'activité. |
 | « Session expirée : reconnecte-toi » | Session révoquée (déconnexion ailleurs, projet réinitialisé) : se reconnecter. |

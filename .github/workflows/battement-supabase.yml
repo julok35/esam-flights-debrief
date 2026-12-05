@@ -1,11 +1,12 @@
 # Maintient le projet Supabase actif : sans activité suffisante pendant environ une semaine, un projet gratuit est mis
-# en pause (docs/SUPABASE.md, « Éviter la mise en pause »). Une requête par jour sur la base, avec la clé publique.
+# en pause (docs/SUPABASE.md, « Éviter la mise en pause »). Quatre passages par jour, trois requêtes sur la base à
+# chaque passage, avec la clé publique : une seule requête par jour n'a pas suffi (avertissement du 21 novembre 2026).
 # En cas d'échec (projet en pause, fonction absente), GitHub prévient par e-mail.
 name: Battement Supabase
 on:
   schedule:
-    # Tous les jours à 05 h 17 UTC (une planification ne tourne que depuis la branche principale)
-    - cron: '17 5 * * *'
+    # Toutes les 6 heures, à la minute 17 UTC (une planification ne tourne que depuis la branche principale)
+    - cron: '17 */6 * * *'
   # Lancement à la main : onglet Actions, « Battement Supabase », « Run workflow »
   workflow_dispatch:
   # Vérification immédiate quand le battement lui-même est modifié
@@ -27,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Requête sur la base
+      - name: Requêtes sur la base
         run: node scripts/battement.js
       # GitHub suspend les planifications d'un dépôt resté 60 jours sans activité : réactiver l'atelier à chaque
       # passage remet ce délai à zéro.

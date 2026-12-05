@@ -338,7 +338,16 @@ Version 2.1 (2026-11-07) : confirmation C1 / F7, aide sous « Sans apport » en 
 Le tableau de bord remplace l'écran des statistiques. Il est calculé sur l'appareil, à partir des fiches présentes, et ne modifie aucune fiche.
 
 - **Période** : tout, les 12 derniers mois, ou une année.
-- **Indicateurs clés** : debriefs, drone engagé, vols avec apport, avec quasi-incident, gain de 30 min ou plus, debriefs terminés. Chaque taux porte sa tendance.
+- **Indicateurs clés** (v0.5, choisis par le responsable le 2026-12-04) : ils portent sur le résultat des missions, la sécurité et la préparation, pas sur l'usage de l'appli. Chaque taux porte sa tendance ; un indicateur sans aucune réponse sur la période n'est pas affiché.
+  - debriefs ;
+  - animal localisé par le drone : C2 contient « localisation de l'animal », sur les vols engagés où C2 est renseignée ;
+  - avec quasi-incident (section 6.10) ;
+  - quasi-incident grave : au moins un quasi-incident décrit en F7 de gravité potentielle « perte du drone » ou « danger pour une personne », sur la même base ;
+  - départ mal préparé : matériel pas prêt au départ (F1 autre que « tout était prêt ») ou préparation du pilote partielle ou pas faite (F3), sur les debriefs où F1 ou F3 est renseignée ;
+  - frein maîtrisable par l'ESAM : un levier aurait accéléré la recherche (F13) et il est maîtrisable, en tout ou en partie ;
+  - heures de vol cumulées : somme des durées de vol (F12), sans tendance ;
+  - gain de 30 min ou plus (F9).
+  - Retirés en v0.5 : drone engagé et vols avec apport (proches de 100 % par construction), debriefs terminés (suivi des fiches, déjà dans « Fiches à vérifier »).
 - **Tendance** : les k derniers debriefs comparés aux k précédents (k = la moitié des fiches concernées, 10 au plus). Elle n'est affichée qu'à partir de 6 fiches. « En hausse » ou « En baisse » seulement si l'écart est d'au moins 2 debriefs et 20 points ; sinon « Stable ». Les chiffres comparés sont toujours écrits (« 3 des 5 derniers, contre 1 des 5 précédents »).
 - **Évolution** : debriefs par mois, puis par trimestre au-delà de 18 mois et par année au-delà de 16 trimestres, périodes vides comprises. La part des debriefs avec quasi-incident, ou sans engagement du drone, peut être mise en avant. Chaque valeur se lit au toucher, et la liste des chiffres est disponible sous le graphique.
 - **Ce qui revient** : les points à surveiller signalés dans au moins 2 debriefs, du plus fréquent au moins fréquent (8 au plus), chacun avec sa part des debriefs renseignés, sa tendance, sa série en cours (« les 3 derniers debriefs de suite »), la date du dernier, et la liste des debriefs concernés avec un lien vers chacun.
@@ -450,3 +459,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.2 | 2026-11-04 | Historique, statistiques, import groupé de notes Obsidian, synchronisation facultative entre appareils (Supabase). Questionnaire inchangé. |
 | 0.3 | 2026-11-07 | Questionnaire 2.1 : confirmation C1 / F7, aide « sans apport » en C2, obstacles repérés en F6, bandeau C2 / F9, F12 en durée de vol avec volume estimé, fiches à vérifier dans les statistiques. Compatibilité des fiches 2.0. |
 | 0.4 | 2026-11-29 | Questionnaire 2.2 : météo (C6 à chaud, F15 à froid). Reste à faire et clôture, tableau de bord (tendances, récurrences), choix du rôle mis de côté. |
+| 0.5 | 2026-12-04 | Indicateurs clés du tableau de bord revus : animal localisé, quasi-incident grave, départ mal préparé, frein maîtrisable, heures de vol ; drone engagé, vols avec apport et debriefs terminés retirés. Questionnaire inchangé. |

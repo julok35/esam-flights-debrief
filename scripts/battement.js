@@ -1,5 +1,6 @@
-// Battement Supabase : une requête par jour pour que le projet gratuit ne soit pas mis en pause faute d'activité
-// (docs/SUPABASE.md, « Éviter la mise en pause »). Lancé par .github/workflows/battement-supabase.yml, jamais par l'appli.
+// Battement Supabase : quelques requêtes plusieurs fois par jour pour que le projet gratuit ne soit pas mis en pause
+// faute d'activité (docs/SUPABASE.md, « Éviter la mise en pause »). Lancé par .github/workflows/battement-supabase.yml,
+// jamais par l'appli.
 // N'utilise que l'adresse et la clé publique de js/config.js : aucune fiche n'est lue ni modifiée.
 import { fileURLToPath } from 'node:url';
 import { SUPABASE_URL, SUPABASE_KEY } from '../js/config.js';
@@ -45,10 +46,28 @@ export async function battre(o) {
   return heure;
 }
 
+/** Un passage : plusieurs battements espacés (3 par défaut, à 5 secondes d'intervalle). Supabase demande « quelques
+ *  requêtes par jour » pour considérer le projet comme actif : une seule par jour n'a pas suffi. Renvoie les heures
+ *  de la base ; s'arrête au premier échec. */
+export async function battreSerie(o) {
+  o = o || {};
+  var nombre = o.nombre || 3;
+  var pause = o.pause === undefined ? 5000 : o.pause;
+  var heures = [];
+  for (var i = 0; i < nombre; i++) {
+    if (i && pause)
+      await new Promise(function (suite) {
+        setTimeout(suite, pause);
+      });
+    heures.push(await battre(o));
+  }
+  return heures;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  battre().then(
-    function (heure) {
-      console.log('Battement reçu par la base à ' + heure);
+  battreSerie().then(
+    function (heures) {
+      console.log(heures.length + ' battements reçus par la base, le dernier à ' + heures[heures.length - 1]);
     },
     function (e) {
       console.error(e.message);

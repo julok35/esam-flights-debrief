@@ -2,6 +2,19 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.6.1 - 2026-12-05
+
+- Connexion : message clair quand la limite d'envoi d'e-mails de Supabase est atteinte (2 par heure pour tout le projet sans serveur d'envoi personnel), au lieu de « attends une minute ».
+
+## 1.6.0 - 2026-12-04
+
+Cahier des charges v0.5, questionnaire inchangé (2.2).
+
+- Tableau de bord, indicateurs clés revus avec le responsable : ils mesurent le résultat des missions, la sécurité et la préparation plutôt que l'usage de l'appli.
+  - Ajoutés : animal localisé par le drone (C2), quasi-incident grave (F7, perte du drone ou danger pour une personne), départ mal préparé (F1 ou F3), frein maîtrisable par l'ESAM (F13), heures de vol cumulées (F12).
+  - Retirés : drone engagé et vols avec apport, proches de 100 % par construction ; debriefs terminés, déjà suivis dans « Fiches à vérifier ».
+  - Conservés : debriefs, avec quasi-incident, gain de 30 min ou plus. Les tendances restent affichées.
+
 ## 1.5.0 - 2026-11-29
 
 Cahier des charges v0.4, questionnaire 2.2. Les fiches saisies en 2.0 et 2.1 restent lisibles, modifiables, exportables et comptées : aucune clé ni valeur existante n'est renommée ou supprimée.

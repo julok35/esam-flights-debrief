@@ -174,8 +174,9 @@ test('tableau de bord : tendances, évolution, ce qui revient avec les debriefs 
   await expect(kq.locator('.kpi-v')).toHaveText('38 %');
   await expect(kq.locator('[data-tendance]')).toHaveAttribute('data-tendance', 'hausse');
   await expect(kq.locator('.kpi-t')).toContainText('En hausse : 3 des 4 derniers, contre 0 des 4 précédents');
-  await expect(page.locator('[data-kpi="engages"] [data-tendance]')).toHaveAttribute('data-tendance', 'stable');
-  await expect(page.locator('[data-kpi="termines"] [data-tendance]')).toHaveCount(0);
+  await expect(page.locator('[data-kpi="prepa"] .kpi-v')).toHaveText('50 %');
+  await expect(page.locator('[data-kpi="prepa"] [data-tendance]')).toHaveAttribute('data-tendance', 'hausse');
+  await expect(page.locator('[data-kpi="engages"], [data-kpi="apport"], [data-kpi="termines"]')).toHaveCount(0);
 
   // Ce qui revient : du plus fréquent au moins fréquent, un point isolé n'y figure pas
   var points = page.locator('#points > li');
