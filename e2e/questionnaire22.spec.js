@@ -41,8 +41,10 @@ test('C6 à chaud et F15 à froid : saisie, options exclusives, note', async ({ 
 
   // F15 : phase Vol, après F10
   await page.click('.tabs [data-phase="vol"]');
-  var ids = await page.locator('section.q[data-q]:visible').evaluateAll((l) => l.map((x) => x.dataset.q));
-  expect(ids).toEqual(['F7', 'F8', 'F9', 'F10', 'F15']);
+  // L'écran change après l'événement hashchange : attendre la phase Vol au lieu de lire la page aussitôt
+  await expect
+    .poll(() => page.locator('section.q[data-q]:visible').evaluateAll((l) => l.map((x) => x.dataset.q)))
+    .toEqual(['F7', 'F8', 'F9', 'F10', 'F15']);
   await chip(page, 'F15', 'vol-ecourte').click();
   await chip(page, 'F15', 'image-degradee').click();
   await expect(page.locator('.tabs [data-phase="vol"] .tab-p')).toHaveText('0/4');
