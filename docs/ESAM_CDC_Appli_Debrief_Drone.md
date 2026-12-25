@@ -1,6 +1,6 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.6
+version: 0.7
 date_maj: 2026-12-25
 statut: Brouillon
 responsable: Julien de Feydeau
@@ -369,9 +369,11 @@ Le tableau de bord remplace l'écran des statistiques. Il est calculé sur l'app
 Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre questions après une intervention : quelles zones ont été regardées, combien de temps, avec quel zoom, avec quelle caméra. Fonctionnement et limites : `docs/CARTE_COUVERTURE.md`.
 
 - **Entrées** : SRT de la carte SD et logs de vol en CSV (Airdata ou Open DroneLog), de tous les vols de l'intervention, déposés ensemble. Les vidéos ne sont pas lues.
-- **Calcul** : champ de la caméra projeté sur le relief LiDAR HD de l'IGN, complété par le RGE ALTI ; ce que le relief cache n'est pas compté. Portée réglable selon la taille à l'image d'un animal de 50 cm.
+- **Calcul** : champ de la caméra projeté sur le relief LiDAR HD de l'IGN, complété par le RGE ALTI ; ce que le relief cache n'est pas compté. Au-delà d'une certaine distance, une zone n'est pas comptée : un animal de 50 cm y serait trop petit à l'image (réglable).
 - **Caméra** : « Affiché à l'écran » (caméra regardée sur la radiocommande, lue dans la focale du SRT du flux Screen) ou « Enregistré par les caméras ». Sans SRT, la caméra est indiquée comme inconnue.
-- **Affichage** : couleur selon le temps passé, le zoom maximal ou la caméra principale ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; durée et surface vue par caméra ; image à enregistrer.
+- **Phases de vol (v0.7)** : par défaut, seule la recherche compte. Le décollage, l'aller, le retour et l'atterrissage sont repérés automatiquement et mis de côté ; le pilote peut déplacer les bornes de chaque vol, ou garder le vol entier.
+- **Affichage** : carte en 3D sur le relief, ou vue de dessus (v0.7) ; image nette à tous les niveaux de zoom. Couleur selon la durée, la caméra ou le zoom ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; intensité des couleurs réglable ; durée et surface vue par caméra ; image à enregistrer.
+- **Menus (v0.7)** : la carte d'abord, puis une question par réglage, en langage courant et avec son explication ; les réglages techniques sont repliés.
 - **Détail d'un point** : passages de la caméra, avec le rush et l'instant où les revoir.
 - **Confidentialité** : les fichiers restent sur l'appareil. Seule l'emprise de la carte est demandée à l'IGN, et seulement une fois le calcul lancé. La page a sa propre règle de sécurité ; le reste de l'appli n'a pas accès à l'IGN.
 - **Hors ligne** : la page s'ouvre sans réseau, mais le calcul demande une connexion.
@@ -448,7 +450,7 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 12. (v0.4) Un debrief non terminé affiche ce qu'il reste à renseigner à l'accueil et dans la note ; une ligne mène à la question ; clore avec des réponses manquantes demande une confirmation dans la page.
 13. (v0.4) Une fiche s'ouvre sans écran de rôle.
 14. (v0.4) Le tableau de bord affiche les indicateurs avec leur tendance, l'évolution dans le temps, et les points récurrents avec les debriefs concernés.
-15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
+15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, met de côté l'aller et le retour (bornes modifiables), indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
 
 ## 12. Livrables et organisation
 
@@ -477,3 +479,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.4 | 2026-11-29 | Questionnaire 2.2 : météo (C6 à chaud, F15 à froid). Reste à faire et clôture, tableau de bord (tendances, récurrences), choix du rôle mis de côté. |
 | 0.5 | 2026-12-04 | Indicateurs clés du tableau de bord revus : animal localisé, quasi-incident grave, départ mal préparé, frein maîtrisable, heures de vol ; drone engagé, vols avec apport et debriefs terminés retirés. Questionnaire inchangé. |
 | 0.6 | 2026-12-25 | Carte de couverture (section 6.12) : zones regardées par la caméra, à partir des SRT et des logs de vol, sur le relief de l'IGN. Exceptions correspondantes aux sections 3, 4 et 10. Questionnaire inchangé. |
+| 0.7 | 2026-12-25 | Carte de couverture après un premier essai du responsable : vue 3D, netteté, phases de vol, menus en langage courant (section 6.12). Questionnaire inchangé. |

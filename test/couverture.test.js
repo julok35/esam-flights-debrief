@@ -172,7 +172,7 @@ test('altitude calée sur le sol au décollage, pas sur l’altitude absolue du 
   var vols = C.constituerVols([C.lireSrt(srt(VOL, 'S'), 'DJI_1_0001_S.SRT')], [C.lireLog(airdata(VOL), 'a.csv')]);
   var g = terrain(() => 1000, 300, 2);
   var places = C.placer(g, plan(VOL.lat, VOL.lon).repere, vols, C.regards(vols, 'ecran'));
-  assert.ok(vols[0].cale);
+  assert.equal(vols[0].calage, 'sol');
   assert.ok(Math.abs(places.find((p) => p.r.cam === 'zoom').z - 1100) < 0.5);
   var l = C.passages(g, places, 0, 0, 2);
   assert.equal(l[0].cam, 'thermique');
@@ -224,4 +224,93 @@ test('Open DroneLog : export en mètres ou en pieds, heure prise dans les métad
     assert.equal(m[1].site, -30);
     assert.equal(m[1].cap, -90);
   }
+});
+
+// Aller rapide de 40 s, recherche lente de 5 min, retour rapide de 40 s
+var MISSION = {
+  lat: 45.3,
+  lon: 5.84,
+  abs: 1050,
+  debut: Date.UTC(2026, 11, 5, 9, 0, 0),
+  etapes: [
+    { s: 10, x: 0, y: 0, haut: 50, cap: 0, site: 0, ecran: 'large' },
+    { s: 30, x: 0, y: 300, haut: 80, cap: 0, site: -10, ecran: 'large' },
+    { s: 150, x: 150, y: 350, haut: 80, cap: 90, site: -50, ecran: 'thermique' },
+    { s: 150, x: 0, y: 400, haut: 80, cap: 270, site: -50, ecran: 'zoom' },
+    { s: 30, x: 0, y: 20, haut: 50, cap: 180, site: 0, ecran: 'large' },
+    { s: 15, x: 0, y: 0, haut: 0, cap: 180, site: 0, ecran: 'large' },
+    { s: 5, x: 0, y: 0, haut: 0, cap: 180, site: 0, ecran: 'large' }
+  ]
+};
+var lu = (vol, nom) => C.lireSrt(srt(vol, 'S'), nom);
+
+test("phases : l'aller et le retour rapides sont mis de côté, la recherche gardée", () => {
+  var v = C.constituerVols([lu(MISSION, 'DJI_1_0001_S.SRT')], [])[0];
+  var p = C.recherche(v);
+  var a = (p.debut - v.debut) / 1000;
+  var b = (p.fin - v.debut) / 1000;
+  assert.ok(a > 30 && a < 50, 'début ' + a);
+  assert.ok(b > 325 && b < 350, 'fin ' + b);
+});
+
+test('phases : un vol lent du début à la fin est gardé presque en entier', () => {
+  var lent = { ...MISSION, etapes: [{ s: 200, x: 100, y: 50, haut: 60, cap: 0, site: -60, ecran: 'thermique' }] };
+  var v = C.constituerVols([lu(lent, 'DJI_1_0001_S.SRT')], [])[0];
+  var p = C.recherche(v);
+  assert.ok(p.fin - p.debut > 0.6 * (v.fin - v.debut));
+});
+
+test("altitude sans log : le film qui finit au sol cale son vol, et l'erreur mesurée sert aux autres", () => {
+  var enVol = {
+    ...MISSION,
+    debut: MISSION.debut + 1800000,
+    etapes: MISSION.etapes.map((e, i) => ({ ...e, rec: i > 1 && i < 4 }))
+  };
+  var vols = C.constituerVols([lu(MISSION, 'DJI_1_0001_S.SRT'), lu(enVol, 'DJI_2_0002_S.SRT')], []);
+  assert.equal(vols.length, 2);
+  assert.ok(vols[0].deco && !vols[1].deco);
+  var g = terrain(() => 1000, 600, 4);
+  var places = C.placer(g, plan(45.3, 5.84).repere, vols, C.regards(vols, 'ecran'));
+  assert.deepEqual(
+    vols.map((v) => v.calage),
+    ['sol', 'vols']
+  );
+  var z = places.filter((x) => x.r.vol === 2 && x.r.cam === 'zoom')[0].z;
+  assert.ok(Math.abs(z - 1080) < 1.5, 'altitude ' + z);
+  C.placer(g, plan(45.3, 5.84).repere, [vols[1]], []);
+  assert.equal(vols[1].calage, 'aucun');
+});
+
+test('calcul réparti : additionner deux moitiés donne le même résultat que tout calculer', async () => {
+  var g = terrain((x) => 1000 + x / 10, 300, 3);
+  var vols = C.constituerVols([lu(VOL, 'DJI_1_0001_S.SRT')], []);
+  var places = C.placer(g, plan(45.3, 5.84).repere, vols, C.regards(vols, 'ecran'));
+  var tout = await C.cumuler(g, places, 1);
+  var m = Math.floor(places.length / 2);
+  var deux = C.fusionner([await C.cumuler(g, places.slice(0, m), 1), await C.cumuler(g, places.slice(m), 1)]);
+  assert.equal(deux.couches.length, tout.couches.length);
+  tout.couches.forEach((c) => assert.deepEqual(deux.couches.find((x) => x.cam === c.cam).temps, c.temps));
+});
+
+test('recherche plus bas que le décollage : hauteur négative acceptée, passage à zéro en vol jamais pris pour le sol', () => {
+  var bas = {
+    ...MISSION,
+    etapes: [
+      { s: 10, x: 0, y: 0, haut: 40, cap: 0, site: 0, ecran: 'large', rec: false },
+      { s: 30, x: 0, y: 300, haut: -60, cap: 0, site: -10, ecran: 'large' },
+      { s: 200, x: 150, y: 350, haut: -60, cap: 90, site: -50, ecran: 'thermique' },
+      { s: 30, x: 0, y: 20, haut: 40, cap: 180, site: 0, ecran: 'large' }
+    ]
+  };
+  var v = C.constituerVols([lu(bas, 'DJI_1_0001_S.SRT')], [])[0];
+  assert.equal(v.deco, null);
+  var p = C.recherche(v);
+  assert.ok((p.debut - v.debut) / 1000 > 15 && (p.fin - p.debut) / 1000 > 180);
+  // Au sol au début du film : repéré, à la bonne place
+  var sol = {
+    ...MISSION,
+    etapes: [{ s: 6, x: 0, y: 0, haut: 0, cap: 0, site: 0, ecran: 'large' }].concat(MISSION.etapes)
+  };
+  var d = C.constituerVols([lu(sol, 'DJI_1_0001_S.SRT')], [])[0].deco;
+  assert.ok(Math.abs(d.lat - 45.3) < 1e-5 && d.haut === 0);
 });

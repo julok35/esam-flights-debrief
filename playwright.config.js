@@ -14,7 +14,11 @@ export default defineConfig({
     locale: 'fr-FR',
     timezoneId: 'Europe/Paris',
     // Navigateur déjà installé ailleurs (environnement sans téléchargement) : PW_CHROMIUM=/chemin/vers/chromium
-    launchOptions: process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}
+    // Carte de couverture : WebGL calculé par le processeur, faute de carte graphique
+    launchOptions: {
+      args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+      ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {})
+    }
   },
   webServer: {
     command: 'node scripts/serve.js',

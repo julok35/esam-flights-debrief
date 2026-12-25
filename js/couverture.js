@@ -258,9 +258,13 @@ export function constituerVols(srts, logs) {
       }
       d.srts.push(s);
       d.fin = Math.max(d.fin, b);
-      // Film lancé au sol : la première position est celle du décollage
-      if (!d.deco && Math.abs(s.mesures[0].haut) < 3) d.deco = { lat: s.mesures[0].lat, lon: s.mesures[0].lon };
     });
+  // Drone filmé posé, avant le décollage ou après l'atterrissage : ce point sert à caler l'altitude
+  libres.forEach(function (v) {
+    var m = trajet(v);
+    var p = pose(m) || pose(m.slice().reverse());
+    if (p) v.deco = { lat: p.lat, lon: p.lon, haut: p.haut };
+  });
   return vols
     .concat(libres)
     .sort((a, b) => a.debut - b.debut)
@@ -268,6 +272,15 @@ export function constituerVols(srts, logs) {
       v.numero = i + 1;
       return v;
     });
+}
+
+/** Premier point de la liste si le drone y est posé : hauteur nulle et immobile 3 secondes. La hauteur seule ne suffit
+ * pas : en montagne, elle repasse par zéro en plein vol dès que le drone descend sous le niveau du décollage. */
+function pose(m) {
+  if (Math.abs(m[0].haut) > 2) return null;
+  for (var i = 0; i < m.length && Math.abs(m[i].t - m[0].t) < 3000; i++)
+    if (distance(m[i], m[0]) > 0.6 || Math.abs(m[i].haut - m[0].haut) > 0.4) return null;
+  return m[0];
 }
 
 /** Écart médian, en mètres, entre les positions des SRT et du log aux mêmes instants : grand si les horloges diffèrent. */
@@ -301,6 +314,51 @@ function distance(a, b) {
   return Math.hypot(x, y);
 }
 
+/** Positions d'un vol dans l'ordre du temps, sans doublon entre les fichiers des différentes caméras. */
+export function trajet(v) {
+  if (v.log) return v.log.mesures;
+  var tout = [];
+  v.srts.forEach((s) => tout.push.apply(tout, s.mesures));
+  tout.sort((a, b) => a.t - b.t);
+  var dernier = -Infinity;
+  return tout.filter(function (m) {
+    if (m.t - dernier < PAS_MS * 0.8) return false;
+    dernier = m.t;
+    return true;
+  });
+}
+
+/** Phase de recherche d'un vol, sans l'aller ni le retour : { debut, fin } en millisecondes.
+ * Aller : le drone monte ou s'éloigne d'un bon pas. Il finit dès que le drone ralentit en l'air, ou revient vers le
+ * décollage. Retour : la même chose, lue depuis l'atterrissage. Estimation, à ajuster par le pilote. */
+export function recherche(v) {
+  var m = trajet(v);
+  var deco = v.deco || m[0];
+  var a = finTransit(m, deco);
+  var b = finTransit(m.slice().reverse(), Math.abs(m[m.length - 1].haut) < 15 ? m[m.length - 1] : deco);
+  // Vol sans phase lente reconnue (aller et retour se rejoignent) : tout garder plutôt que tout écarter
+  if (b.t - a.t < 0.2 * (v.fin - v.debut)) return { debut: v.debut, fin: v.fin };
+  return { debut: a.t, fin: b.t };
+}
+var FENETRE = 10000; // millisecondes
+var LENT = 3; // mètres par seconde
+function finTransit(m, base) {
+  var j = 0;
+  var loin = 0;
+  for (var i = 0; i < m.length; i++) {
+    var d = distance(m[i], base);
+    // En l'air : la hauteur peut être négative quand la recherche se fait plus bas que le décollage
+    var enVol = Math.abs(m[i].haut) >= 20 || d >= 80;
+    if (loin - d > 25 && enVol) return m[i];
+    loin = Math.max(loin, d);
+    while (j < m.length - 1 && Math.abs(m[j].t - m[i].t) < FENETRE) j += 1;
+    var dt = Math.abs(m[j].t - m[i].t) / 1000;
+    if (!enVol || dt < FENETRE / 1000) continue;
+    if (Math.hypot(distance(m[i], m[j]), m[j].haut - m[i].haut) / dt < LENT) return m[i];
+  }
+  return m[m.length - 1];
+}
+
 function ecartAngle(a, b) {
   return Math.abs(((a - b + 540) % 360) - 180);
 }
@@ -318,8 +376,8 @@ function regrouper(liste) {
       r.t - g.t - g.dt * 1000 < TROU_MS &&
       ecartAngle(r.cap, g.cap) < 14 / g.f + 0.2 &&
       Math.abs(r.site - g.site) < 14 / g.f + 0.2 &&
-      Math.abs(r.haut - g.haut) < 1.5 &&
-      distance(r, g) < 1.5
+      Math.abs(r.haut - g.haut) < 3 &&
+      distance(r, g) < 3
     ) {
       g.dt += r.dt;
       return;
@@ -377,7 +435,7 @@ export function regards(vols, source) {
       var l = v.log.mesures;
       var reste = [];
       l.forEach(function (e, i) {
-        if (e.haut < 3 || plages.some((p) => e.t >= p[0] - 500 && e.t <= p[1] + 500)) return;
+        if (Math.abs(e.haut) < 1 || plages.some((p) => e.t >= p[0] - 500 && e.t <= p[1] + 500)) return;
         var suite = i + 1 < l.length ? (l[i + 1].t - e.t) / 1000 : 0;
         reste.push({
           vol: v.numero,
@@ -497,18 +555,27 @@ export function balayer(g, c, cap, site, opt, lim, marque, no, voir) {
 }
 
 /** Altitude du drone, calée sur le relief au point de décollage : les altitudes absolues du drone peuvent être fausses
- * de plusieurs dizaines de mètres (baromètre, ou hauteur sur l'ellipsoïde). Repli : l'altitude absolue. */
+ * de plusieurs dizaines de mètres (baromètre, ou hauteur sur l'ellipsoïde). Vol sans point au sol : l'erreur mesurée
+ * sur les autres vols de l'intervention est retirée. En dernier repli, l'altitude absolue telle quelle.
+ * v.calage : 'sol', 'vols' ou 'aucun'. */
 export function placer(g, repere, vols, liste) {
   var base = {};
+  var erreurs = [];
   vols.forEach(function (v) {
     var p = v.deco && repere(v.deco.lat, v.deco.lon);
-    var z = p ? altitude(g, p.x, p.y) : NaN;
+    var z = p ? altitude(g, p.x, p.y) - (v.deco.haut || 0) : NaN;
     base[v.numero] = z;
-    v.cale = isFinite(z);
+    var m = v.srts.length ? v.srts[0].mesures[0] : null;
+    if (isFinite(z) && m && isFinite(m.abs)) erreurs.push(m.abs - m.haut - z);
+  });
+  erreurs.sort((a, b) => a - b);
+  var erreur = erreurs.length ? erreurs[erreurs.length >> 1] : NaN;
+  vols.forEach(function (v) {
+    v.calage = isFinite(base[v.numero]) ? 'sol' : isFinite(erreur) ? 'vols' : 'aucun';
   });
   return liste.map(function (r) {
     var p = repere(r.lat, r.lon);
-    var z = isFinite(base[r.vol]) ? base[r.vol] + r.haut : r.abs;
+    var z = isFinite(base[r.vol]) ? base[r.vol] + r.haut : r.abs - (isFinite(erreur) ? erreur : 0);
     var sol = altitude(g, p.x, p.y);
     if (z < sol + 1.5) z = sol + 1.5;
     return { r: r, x: p.x, y: p.y, z: z, opt: optique(r.cam, r.f) };
@@ -516,7 +583,7 @@ export function placer(g, repere, vols, liste) {
 }
 
 /** Cumule le temps passé sur chaque case, par vol et par caméra. Rend la main au navigateur régulièrement.
- * Résultat : { couches: [{ vol, cam, temps }], grossissement: [{ vol, max }] }. */
+ * Résultat : { couches: [{ vol, cam, temps }] (temps en centièmes de seconde), grossissement: [{ vol, max }] }. */
 export async function cumuler(g, places, pixels, suivre) {
   var n = g.w * g.h;
   var marque = new Uint32Array(n);
@@ -526,7 +593,7 @@ export async function cumuler(g, places, pixels, suivre) {
   for (var i = 0; i < places.length; i++) {
     var p = places[i];
     var id = p.r.vol + ' ' + p.r.cam;
-    var c = couches[id] || (couches[id] = { vol: p.r.vol, cam: p.r.cam, temps: new Float32Array(n) });
+    var c = couches[id] || (couches[id] = { vol: p.r.vol, cam: p.r.cam, temps: new Uint16Array(n) });
     var z = null;
     if (p.r.cam === 'zoom') z = gros[p.r.vol] || (gros[p.r.vol] = { vol: p.r.vol, max: new Float32Array(n) });
     ajouter(g, p, pixels, marque, i + 1, c.temps, z && z.max);
@@ -540,8 +607,9 @@ export async function cumuler(g, places, pixels, suivre) {
 }
 function ajouter(g, p, pixels, marque, no, temps, max) {
   var x = p.r.f / 24;
+  var centiemes = Math.max(1, Math.round(p.r.dt * 100));
   balayer(g, p, p.r.cap, p.r.site, p.opt, portee(p.opt, pixels), marque, no, function (k) {
-    temps[k] += p.r.dt;
+    temps[k] = Math.min(65535, temps[k] + centiemes);
     if (max && x > max[k]) max[k] = x;
   });
 }
@@ -597,4 +665,24 @@ export function passages(g, places, x, y, pixels) {
     out.push(e);
   });
   return out.sort((a, b) => b.duree - a.duree);
+}
+
+/** Additionne des résultats partiels de cumuler(), calculés chacun sur une partie des regards. */
+export function fusionner(parts) {
+  var couches = {};
+  var gros = {};
+  parts.forEach(function (r) {
+    r.couches.forEach(function (c) {
+      var id = c.vol + ' ' + c.cam;
+      if (!couches[id]) return void (couches[id] = c);
+      var t = couches[id].temps;
+      for (var i = 0; i < t.length; i++) if (c.temps[i]) t[i] = Math.min(65535, t[i] + c.temps[i]);
+    });
+    r.grossissement.forEach(function (z) {
+      if (!gros[z.vol]) return void (gros[z.vol] = z);
+      var m = gros[z.vol].max;
+      for (var i = 0; i < m.length; i++) if (z.max[i] > m[i]) m[i] = z.max[i];
+    });
+  });
+  return { couches: Object.values(couches), grossissement: Object.values(gros) };
 }

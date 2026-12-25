@@ -8,15 +8,19 @@ Page `carte.html` : ce que la caméra du drone a regardé pendant une interventi
 | --- | --- |
 | `DJI_..._S.SRT` (flux Screen) | **Caméra affichée sur la radiocommande**, lue dans la focale : 24 mm grand angle, 40 mm thermique, au-delà zoom |
 | `DJI_..._T.SRT`, `_W`, `_Z`, `_V` | Ce que chaque caméra enregistrait, affichée ou non |
-| CSV de chaque vol, exporté d'Open DroneLog ou d'Airdata | Point de décollage (sert à caler l'altitude) et orientation de la nacelle quand rien n'enregistrait |
+| CSV de chaque vol, exporté d'Open DroneLog ou d'Airdata | Facultatif. Cale l'altitude quand aucun film ne commence ni ne finit au sol, et donne l'orientation de la nacelle quand rien n'enregistrait |
 
 Les vidéos ne sont pas lues. Les logs DJI d'origine (`.txt`) sont chiffrés : exporter les vols en CSV depuis Open DroneLog (export groupé des vols filtrés, dans un ZIP à décompresser) ou depuis Airdata.
+
+## Phases de vol
+
+L'aller finit dès que le drone ralentit en l'air (moins de 3 m/s en moyenne sur 10 s) ou revient vers le décollage ; le retour est trouvé de la même façon, en partant de la fin. C'est une estimation : les bornes se déplacent sur la frise de chaque vol. Si presque rien ne reste entre l'aller et le retour, le vol est gardé en entier.
 
 ## Calcul
 
 1. Position, cap et inclinaison de la nacelle, focale : quatre mesures par seconde. Un regard immobile n'est projeté qu'une fois, avec sa durée.
-2. Altitude du drone : relief IGN au point de décollage + hauteur au-dessus du décollage. Sans décollage connu, altitude absolue du drone, moins sûre (signalé sur la page).
-3. Relief : LiDAR HD (MNT) de l'IGN, complété par le RGE ALTI là où il manque. Cases de 2 m ou plus selon l'étendue.
+2. Altitude du drone, dans cet ordre : relief IGN sous le drone posé (film ou log qui commence ou finit au sol) + hauteur au-dessus du décollage ; sinon altitude absolue, corrigée de l'erreur mesurée sur les autres vols ; sinon altitude absolue telle quelle (signalé sur la page).
+3. Relief : LiDAR HD (MNT) de l'IGN, complété par le RGE ALTI là où il manque. Cases de 1 m ou plus selon l'étendue.
 4. Pour chaque regard, balayage du drone vers le lointain : une case compte si elle est dans le champ, à portée, et pas cachée par une crête.
 5. Portée : distance où un animal de 50 cm fait encore 1 pixel (réglable), soit environ 370 m en thermique et 1 300 m au grand angle ; 3 km au plus.
 
@@ -29,6 +33,6 @@ Les vidéos ne sont pas lues. Les logs DJI d'origine (`.txt`) sont chiffrés : e
 
 ## À vérifier sur un vol du M30T
 
-Vérifié le 2026-12-25 sur un log Airdata réel du M30T (20 min, 445 m de montée). Pas encore vérifié avec un SRT ni avec un export Open DroneLog de l'ESAM.
+Vérifié le 2026-12-25 sur un log Airdata réel du M30T (20 min, 445 m de montée). Le 2026-12-25, le responsable a chargé les SRT de trois vols du M30T (24 fichiers) : lus, avec les trois caméras reconnues. L'accord entre la caméra affichée sur la radiocommande et la focale du flux Screen reste à confirmer, ainsi qu'un export Open DroneLog de l'ESAM.
 
-La bascule de focale dans le fichier `_S` a été constatée sur les SRT publics d'un autre drone DJI à plusieurs capteurs, pas encore sur un SRT de l'ESAM. À contrôler : présence d'un SRT pour le flux Screen, valeurs de focale (équivalentes ou réelles, les deux sont gérées), heure locale.
+La bascule de focale dans le fichier `_S` a été constatée dans le détail sur les SRT publics d'un autre drone DJI à plusieurs capteurs.
