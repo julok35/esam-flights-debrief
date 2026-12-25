@@ -401,6 +401,7 @@ function home() {
           h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Tableau de bord'),
           h('a', { class: 'btn sec', href: '#/compte', id: 'accountBtn' }, 'Synchronisation')
         ),
+        h('a', { class: 'btn sec wide', href: 'carte.html', id: 'carteBtn' }, 'Carte de couverture'),
         syncLine(),
         h('h2', { class: 'sec-t' }, 'Debriefs'),
         filters,

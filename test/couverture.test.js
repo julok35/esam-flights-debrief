@@ -1,0 +1,227 @@
+// Carte de couverture : lecture des fichiers, optique, projection sur un relief dont la réponse est connue.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../js/couverture.js';
+import { plan } from '../js/ign.js';
+import { srt, airdata } from './vol-fictif.js';
+
+var VOL = {
+  lat: 45.3,
+  lon: 5.84,
+  abs: 1050, // 50 m de trop par rapport au sol à 1000 m : hauteur sur l'ellipsoïde
+  debut: Date.UTC(2026, 11, 5, 9, 0, 0),
+  etapes: [
+    { s: 5, x: 0, y: 0, haut: 100, cap: 0, site: -90, ecran: 'large', rec: false },
+    { s: 10, x: 0, y: 0, haut: 100, cap: 0, site: -90, ecran: 'large' },
+    { s: 20, x: 0, y: 0, haut: 100, cap: 0, site: -90, ecran: 'thermique' },
+    { s: 5, x: 0, y: 0, haut: 100, cap: 0, site: -90, ecran: 'zoom' }
+  ]
+};
+/** Relief carré autour du décollage, altitude donnée par fn(x, y). */
+function terrain(fn, demi, pas) {
+  var n = (2 * demi) / pas;
+  var z = new Float32Array(n * n);
+  var zmin = Infinity;
+  for (var j = 0; j < n; j++)
+    for (var i = 0; i < n; i++) {
+      var v = fn(-demi + (i + 0.5) * pas, demi - (j + 0.5) * pas);
+      z[j * n + i] = v;
+      zmin = Math.min(zmin, v);
+    }
+  return { w: n, h: n, pas: pas, x0: -demi, y1: demi, z: z, zmin: zmin };
+}
+var surface = (t, pas) => t.reduce((s, v) => s + (v > 0 ? pas * pas : 0), 0);
+var fixe = (cam, f, cap, site) => ({
+  vol: 1,
+  cam: cam,
+  f: f,
+  dt: 1,
+  cap: cap,
+  site: site,
+  haut: 100,
+  abs: 1100,
+  lat: 45.3,
+  lon: 5.84
+});
+var place = (r) => ({ r: r, x: 0, y: 0, z: 1100, opt: C.optique(r.cam, r.f) });
+
+test('SRT : position, nacelle, focale, heure de Paris convertie en temps universel, été comme hiver', () => {
+  var s = C.lireSrt(srt(VOL, 'S'), 'DJI_20261205100005_0001_S.SRT');
+  assert.equal(s.suffixe, 'S');
+  assert.equal(s.mesures[0].t, VOL.debut + 5000);
+  assert.equal(s.mesures[0].site, -90);
+  assert.equal(C.parisVersUtc(2026, 7, 1, 12, 0, 0), Date.UTC(2026, 6, 1, 10));
+  assert.equal(C.parisVersUtc(2026, 12, 25, 12, 0, 0, 40), Date.UTC(2026, 11, 25, 11) + 40);
+});
+
+test('SRT réel (DJI, bascule thermique / grand angle dans le flux Screen) : une ligne exacte du fichier', () => {
+  var bloc = (n, v, f) =>
+    n +
+    '\n00:00:0' +
+    v +
+    ',000 --> 00:00:0' +
+    v +
+    ',033\n<font size="28">FrameCnt: ' +
+    n +
+    ', DiffTime: 33ms\n2025-07-07 09:53:4' +
+    v +
+    '.633\n[focal_len: ' +
+    f +
+    '] [dzoom_ratio: 1.00], [latitude: 31.913009] [longitude: 130.879469] [rel_alt: 623.694 abs_alt: 1593.461] [gb_yaw: 106.8 gb_pitch: -32.1 gb_roll: 0.0] </font>\n';
+  var s = C.lireSrt([bloc(1, 1, '40.00'), bloc(2, 2, '24.00')].join('\n'), 'DJI_20250707095343_0011_S.SRT');
+  assert.deepEqual(
+    s.mesures.map((m) => C.camera(m, 'S', false).cam),
+    ['thermique', 'large']
+  );
+  assert.equal(s.mesures[0].haut, 623.694);
+  assert.equal(s.mesures[0].abs, 1593.461);
+});
+
+test('Airdata : pieds convertis, durée prise sur le compteur en millisecondes ; mauvais fichiers refusés', () => {
+  var l = C.lireLog(airdata(VOL), 'a.csv').mesures;
+  assert.equal(l[0].t, VOL.debut);
+  assert.ok(Math.abs(l[l.length - 1].haut - 100) < 0.01);
+  assert.ok(Math.abs(l[l.length - 1].abs - 1150) < 0.01);
+  assert.throws(() => C.lireLog('a,b\n1,2', 'x.csv'), /Airdata/);
+  assert.throws(() => C.lireSrt('bonjour', 'x.srt'), /sous-titres/);
+});
+
+test('caméra lue dans la focale : un fichier _Z à 24 mm contient le grand angle, focales réelles reconnues', () => {
+  assert.equal(C.camera({ focale: 24 }, 'Z', false).cam, 'large');
+  assert.equal(C.camera({ focale: 120 }, 'S', false).cam, 'zoom');
+  assert.equal(C.camera({ focale: 40 }, 'S', false).cam, 'thermique');
+  assert.equal(C.camera({ focale: 4.5 }, 'S', true).cam, 'large');
+  assert.equal(C.camera({ focale: 9.1 }, 'S', true).cam, 'thermique');
+  assert.equal(C.camera({ focale: 21 }, 'S', true).cam, 'zoom');
+});
+
+test('regards : écran suivi caméra par caméra, temps sans film pris dans Airdata, sans rien compter deux fois', () => {
+  var vols = C.constituerVols(
+    ['S', 'T', 'W'].map((x) => C.lireSrt(srt(VOL, x), 'DJI_1_0001_' + x + '.SRT')),
+    [C.lireLog(airdata(VOL), 'a.csv')]
+  );
+  assert.equal(vols.length, 1);
+  assert.ok(C.ecartHorloge(vols[0]) < 1);
+  var somme = (l, cam) => l.filter((r) => r.cam === cam).reduce((s, r) => s + r.dt, 0);
+  var e = C.regards(vols, 'ecran');
+  assert.ok(Math.abs(somme(e, 'large') - 10) < 0.6);
+  assert.ok(Math.abs(somme(e, 'thermique') - 20) < 0.6);
+  assert.ok(Math.abs(somme(e, 'zoom') - 5) < 0.6);
+  assert.ok(somme(e, 'inconnue') > 3 && somme(e, 'inconnue') < 5.1);
+  var w = C.regards(vols, 'enregistre');
+  assert.ok(Math.abs(somme(w, 'thermique') - 35) < 0.6);
+  assert.equal(somme(w, 'inconnue'), 0);
+});
+
+test('à la verticale sur terrain plat : surface vue égale à la surface du champ', async () => {
+  var g = terrain(() => 1000, 150, 1);
+  for (var [cam, f] of [
+    ['large', 24],
+    ['thermique', 40],
+    ['zoom', 120]
+  ]) {
+    var p = place(fixe(cam, f, 30, -90));
+    var r = await C.cumuler(g, [p], 0);
+    var attendu = 4 * p.opt.th * 100 * p.opt.tv * 100;
+    var vu = surface(r.couches[0].temps, 1);
+    assert.ok(Math.abs(vu / attendu - 1) < 0.05, cam + ' ' + vu + ' / ' + attendu);
+  }
+  // Grand angle à 24 mm : diagonale de 84 degrés, celle de la fiche technique, sur le capteur 4/3 entier
+  var o = C.optique('large', 24);
+  assert.ok(Math.abs((2 * Math.atan(Math.hypot(o.th, (o.th * 3) / 4)) * 180) / Math.PI - 84) < 0.5);
+});
+
+test('direction : cap au nord puis à l’est, la zone vue est bien devant la caméra', async () => {
+  var g = terrain(() => 1000, 600, 4);
+  for (var [cap, dx, dy] of [
+    [0, 0, 1],
+    [90, 1, 0],
+    [180, 0, -1]
+  ]) {
+    var t = (await C.cumuler(g, [place(fixe('zoom', 120, cap, -20))], 0)).couches[0].temps;
+    var sx = 0,
+      sy = 0,
+      n = 0;
+    t.forEach((v, k) => {
+      if (v) {
+        n += 1;
+        sx += g.x0 + (k % g.w) * 4;
+        sy += g.y1 - Math.floor(k / g.w) * 4;
+      }
+    });
+    var d = (sx / n) * dx + (sy / n) * dy;
+    assert.ok(d > 220 && d < 400, 'cap ' + cap + ' : ' + d);
+    assert.ok(Math.abs((sx / n) * dy - (sy / n) * dx) < 10);
+  }
+});
+
+test('relief : derrière une crête, rien n’est vu ; la portée limite la thermique', async () => {
+  var g = terrain((x, y) => (y > 200 && y < 220 ? 1130 : 1000), 600, 4);
+  var p = place(fixe('large', 24, 0, -10));
+  var t = (await C.cumuler(g, [p], 0)).couches[0].temps;
+  var vuEn = (x, y) => t[Math.floor((g.y1 - y) / 4) * g.w + Math.floor((x - g.x0) / 4)] > 0;
+  assert.ok(vuEn(0, 202), 'face de la crête');
+  assert.ok(!vuEn(0, 300), 'derrière la crête');
+  assert.equal(C.voit(g, p, 0, 300, 0), 0);
+  assert.ok(C.voit(g, p, 0, 202, 0) > 200);
+  assert.ok(C.portee(C.optique('thermique', 40), 2) < 220);
+  assert.ok(C.portee(C.optique('large', 24), 2) > 600);
+});
+
+test('altitude calée sur le sol au décollage, pas sur l’altitude absolue du drone ; passages datés dans le rush', () => {
+  var vols = C.constituerVols([C.lireSrt(srt(VOL, 'S'), 'DJI_1_0001_S.SRT')], [C.lireLog(airdata(VOL), 'a.csv')]);
+  var g = terrain(() => 1000, 300, 2);
+  var places = C.placer(g, plan(VOL.lat, VOL.lon).repere, vols, C.regards(vols, 'ecran'));
+  assert.ok(vols[0].cale);
+  assert.ok(Math.abs(places.find((p) => p.r.cam === 'zoom').z - 1100) < 0.5);
+  var l = C.passages(g, places, 0, 0, 2);
+  assert.equal(l[0].cam, 'thermique');
+  assert.ok(Math.abs(l[0].video - 10) < 0.5 && Math.abs(l[0].duree - 20) < 0.6);
+  assert.equal(l[0].fichier, 'DJI_1_0001_S.SRT');
+});
+
+test('plan local : aller-retour des coordonnées, distances au sol', () => {
+  var p = plan(45.3, 5.84);
+  var a = p.repere(45.31, 5.85);
+  var r = p.inverse(a.x, a.y);
+  assert.ok(Math.abs(r.lat - 45.31) < 1e-9 && Math.abs(r.lon - 5.85) < 1e-9);
+  assert.ok(Math.abs(a.y - 1113) < 4, String(a.y));
+});
+
+test('Open DroneLog : export en mètres ou en pieds, heure prise dans les métadonnées, guillemets respectés', () => {
+  var meta =
+    '"' +
+    JSON.stringify({ format: 'Open DroneLog CSV Export', start_time: '2026-12-05T09:00:00Z', notes: 'a, b' }).replace(
+      /"/g,
+      '""'
+    ) +
+    '"';
+  var csv = (u, k) =>
+    'time_s,lat,lng,altitude_' +
+    u +
+    ',height_' +
+    u +
+    ',vps_height_' +
+    u +
+    ',cell_voltages,gimbal_pitch_deg,gimbal_roll_deg,gimbal_yaw_deg,messages,metadata\n' +
+    '0,45.3,5.84,' +
+    456 * k +
+    ',0,0,"[3.5,3.6]",0,0,-90,"[{""message"":""Vol, près d\'une ligne""}]",' +
+    meta +
+    '\n' +
+    '0.5,45.3,5.84,' +
+    556 * k +
+    ',' +
+    100 * k +
+    ',0,"[3.5,3.6]",-30,0,-90,,\n';
+  for (var [u, k] of [
+    ['m', 1],
+    ['ft', 3.28084]
+  ]) {
+    var m = C.lireLog(csv(u, k), 'odl.csv').mesures;
+    assert.equal(m[1].t, Date.UTC(2026, 11, 5, 9, 0, 0, 500));
+    assert.ok(Math.abs(m[1].haut - 100) < 0.01 && Math.abs(m[1].abs - 556) < 0.01);
+    assert.equal(m[1].site, -30);
+    assert.equal(m[1].cap, -90);
+  }
+});

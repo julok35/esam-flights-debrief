@@ -1,0 +1,27 @@
+/* Carte de couverture : la carte prend la largeur de l'écran, les réglages au-dessus, la légende et le détail dessous. */
+.carte .band-in, .carte main { max-width: 1240px; }
+.carte .retour { margin-left: auto; background: transparent; color: var(--noir); border-color: var(--noir); }
+.depot { border: 2px dashed var(--line); border-radius: 12px; background: var(--surface); padding: 20px 14px; display: grid; gap: 10px; }
+.depot.survol { border-color: var(--focus); background: var(--soft); }
+.depot h2 { margin: 0; font-size: 1.35rem; text-transform: uppercase; }
+.depot p { margin: 0; }
+.reglages { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); align-items: start; }
+.vols { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.vols small { color: var(--muted); }
+.avis { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--hl); font-weight: 600; }
+.avis + .avis { margin-top: 6px; }
+.jauge { height: 12px; border-radius: 6px; width: 100%; accent-color: var(--jaune); }
+.vue { position: relative; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--line); background: #2B3036; }
+.vue canvas { display: block; width: 100%; height: min(70vh, 760px); touch-action: none; cursor: crosshair; }
+.vue .zooms { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
+.vue .zooms .btn { background: #FFFFFF; color: #111111; border-color: #111111; padding: 0; width: 48px; font-size: 1.4rem; }
+.source { position: absolute; left: 0; bottom: 0; background: rgba(255, 255, 255, .85); color: #111111; font-size: .8rem; padding: 2px 8px; }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; }
+.legende li { display: inline-flex; align-items: center; gap: 6px; }
+.legende i { width: 22px; height: 16px; border-radius: 4px; border: 1px solid var(--muted); display: inline-block; }
+.bilan { width: 100%; border-collapse: collapse; }
+.bilan th, .bilan td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+.bilan td { font-variant-numeric: tabular-nums; }
+.tw { overflow-x: auto; }
+.passages { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.passages li { padding: 8px 10px; border-radius: 8px; background: var(--soft); overflow-wrap: anywhere; }

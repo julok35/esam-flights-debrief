@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Carte de couverture - Debrief drone ESAM</title>
+<meta name="description" content="Zones regardées par la caméra du drone, à partir des SRT et des logs Airdata, sur le relief LiDAR de l'IGN.">
+<meta name="theme-color" content="#AFC8E8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://data.geopf.fr; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="carte.css">
+<script type="module" src="js/carte.js"></script>
+</head>
+<body class="carte">
+<a class="skip" href="#app">Aller au contenu</a>
+<header class="band">
+  <div class="band-in">
+    <a href="./#/" class="home-link" aria-label="Accueil"><img alt="Logo ESAM" src="logo.png" width="40" height="40"></a>
+    <div class="band-t"><h1>Carte de couverture</h1></div>
+    <a class="btn sec small retour" href="./#/">Debriefs</a>
+  </div>
+</header>
+<main id="app" tabindex="-1"></main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="msg err">Cette page a besoin de JavaScript.</p></noscript>
+</body>
+</html>
