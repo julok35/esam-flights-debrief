@@ -401,7 +401,7 @@ function montrer() {
       h(
         'p',
         { class: 'hint' },
-        'Sans couleur : pas regardé, hors de portée ou caché par le relief. Le calcul ne connaît pas les arbres : en forêt, la caméra a pu ne voir que la cime. Touche un point pour savoir quand il a été vu.'
+        "Une zone colorée est passée à l'image, elle n'est pas écartée pour autant : en forêt, la caméra a pu ne voir que la cime des arbres. Sans couleur : pas regardé, hors de portée ou caché par le relief. Touche un point pour savoir quand il a été vu."
       ),
       h('div', { id: 'detail', 'aria-live': 'polite' }),
       h('div', { class: 'tw' }, h('table', { class: 'bilan', id: 'bilan' })),

@@ -2,6 +2,11 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.7.1 - 2026-12-25
+
+- Carte de couverture : rappel sous la carte qu'une zone colorée est passée à l'image, sans être écartée pour autant.
+- Cahier des charges v0.6 : carte de couverture (section 6.12), avec les exceptions correspondantes (calcul à partir des logs de vol, demande de la zone à l'IGN).
+
 ## 1.7.0 - 2026-12-25
 
 Questionnaire inchangé (2.2).
