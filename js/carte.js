@@ -226,9 +226,16 @@ function preparerVols() {
     v.phase = { debut: p.debut, fin: p.fin };
     v.trajet = C.trajet(v);
   });
+  reglage.phase = 'recherche';
   num = new Set(vols.map((v) => v.numero));
   var s = fichiers.srts.some((x) => x.suffixe === 'S');
   reglage.source = s || !fichiers.srts.length ? 'ecran' : 'enregistre';
+}
+/** Choix du pilote gardés avec la carte : bornes, zone de vol, partie des vols à compter. */
+function reprendre(c) {
+  K.appliquerPhases(vols, c.phases);
+  K.appliquerZone(vols, c.zone);
+  reglage.phase = c.compter === 'tout' || (c.compter === 'zone' && c.zone) ? c.compter : 'recherche';
 }
 function masquer(liste) {
   liste.forEach((k) => (zones[k].hidden = true));
@@ -278,7 +285,7 @@ async function voirNouvelle() {
     if (carte) {
       ajout = await completer(carte);
       preparerVols();
-      K.appliquerPhases(vols, carte.phases);
+      reprendre(carte);
     } else carte = K.nouvelle(vols, null);
     if (pourFiche && !carte.debrief_id) carte.debrief_id = pourFiche;
     if (ajout) {
@@ -487,7 +494,7 @@ async function ouvrirCarte(id) {
   }
   if (no !== essai) return;
   preparerVols();
-  K.appliquerPhases(vols, c.phases);
+  reprendre(c);
   calculer();
 }
 
@@ -627,12 +634,13 @@ function lier(choisir) {
   });
 }
 
-/** Les bornes de recherche déplacées par le pilote sont gardées avec la carte. */
-function garderPhases() {
+/** Bornes déplacées, zone entourée et partie des vols à compter : gardées avec la carte. */
+function garderChoix() {
   if (!carte) return;
-  var p = K.phasesModifiees(vols);
-  if (JSON.stringify(p) === JSON.stringify(carte.phases || [])) return;
-  carte.phases = p;
+  var n = { phases: K.phasesModifiees(vols), zone: K.zoneDe(vols), compter: reglage.phase };
+  var a = { phases: carte.phases || [], zone: carte.zone || null, compter: carte.compter || 'recherche' };
+  if (JSON.stringify(n) === JSON.stringify(a)) return;
+  Object.assign(carte, n);
   enregistrerCarte();
 }
 
@@ -668,13 +676,17 @@ function cadre(points, marge) {
   return [b[0] - marge, b[1] - marge, b[2] + marge, b[3] + marge];
 }
 
-function phaseDe(v) {
-  return reglage.phase === 'recherche' ? v.phase : { debut: v.debut, fin: v.fin };
+/** Moments d'un vol à compter : [[début, fin], ...]. */
+function momentsDe(v) {
+  if (reglage.phase === 'tout') return [[v.debut, v.fin]];
+  if (reglage.phase === 'zone' && v.zone) return v.zone;
+  return [[v.phase.debut, v.phase.fin]];
 }
+var pendant = (moments, t) => moments.some((m) => t >= m[0] && t <= m[1]);
 function retenus(liste) {
   var p = {};
-  vols.forEach((v) => (p[v.numero] = phaseDe(v)));
-  return liste.filter((r) => r.t >= p[r.vol].debut && r.t <= p[r.vol].fin);
+  vols.forEach((v) => (p[v.numero] = momentsDe(v)));
+  return liste.filter((r) => pendant(p[r.vol], r.t));
 }
 
 /** Calcul complet : relief de toute la zone que les vols ont pu voir, puis cumul de la phase choisie. */
@@ -733,8 +745,8 @@ function retenusPlaces(places) {
 
 /** Après un changement de phase : même relief, nouveau cumul. */
 var retard = 0;
-function recumuler() {
-  garderPhases();
+function recumuler(recadrer) {
+  garderChoix();
   clearTimeout(retard);
   retard = setTimeout(async function () {
     if (!res) return;
@@ -743,6 +755,9 @@ function recumuler() {
       if (!(await cumul(res, no))) return;
       tracer();
       composer();
+      // Jamais pendant un tracé : la vue bougerait sous le doigt
+      if (recadrer === true && !document.querySelector('.calque')) scene.cadrer(emprise());
+      $('toile').dataset.calculs = String(Number($('toile').dataset.calculs || 0) + 1);
       if (point) detail(point.x, point.y);
     } catch (e) {
       if (no === essai) avancer(e.message, 0, true);
@@ -809,6 +824,7 @@ function montrer(r) {
         bouton('btnMoins', 'Réduire', '-', () => scene.zoomer(1 / 1.6)),
         bouton('btnNord', 'Nord en haut', 'N', () => scene.nord())
       ),
+      h('button', { type: 'button', class: 'btn', id: 'btnZone', onclick: entourer }, 'Choisir la zone de vol'),
       h('div', { class: 'bas' }, h('ul', { class: 'legende', id: 'legende' }), h('span', { class: 'source' }, '© IGN'))
     )
   );
@@ -1053,16 +1069,18 @@ function cocherCameras() {
 /** Trajectoires : trait plein pendant la phase retenue, léger pendant l'aller et le retour. */
 function tracer() {
   var pts = [];
+  res.points = [];
   vols.forEach(function (v) {
     if (!num.has(v.numero)) return;
-    var ph = phaseDe(v);
+    var ph = momentsDe(v);
     // Même calage d'altitude que les regards
     var liste = v.trajet
       .filter((m, i) => i % 3 === 0)
       .map((m) => ({ vol: v.numero, cam: 'large', f: 24, lat: m.lat, lon: m.lon, haut: m.haut, abs: m.abs, t: m.t }));
     var avant = -Infinity;
     C.placer(res.g, res.p.repere, vols, liste).forEach(function (p) {
-      pts.push({ x: p.x, y: p.y, z: p.z, coupe: p.r.t - avant > 60000, phase: p.r.t >= ph.debut && p.r.t <= ph.fin });
+      pts.push({ x: p.x, y: p.y, z: p.z, coupe: p.r.t - avant > 60000, phase: pendant(ph, p.r.t) });
+      res.points.push({ x: p.x, y: p.y, z: p.z, t: p.r.t, vol: v.numero });
       avant = p.r.t;
     });
   });
@@ -1232,6 +1250,27 @@ function frise(v) {
     };
     s.appendChild(avant.e);
   });
+  if (reglage.phase === 'zone' && v.zone) {
+    var fin = v.debut;
+    v.zone.concat([[v.fin, v.fin]]).forEach(function (m) {
+      var large = X(Math.min(m[0], v.fin)) - X(fin);
+      if (large > 0) s.appendChild(svg('rect', { x: X(fin), y: 0, height: 74, width: large, class: 'ecarte' }));
+      fin = Math.max(fin, m[1]);
+    });
+    var garde = v.zone.reduce((a, m) => a + Math.min(m[1], v.fin) - Math.max(m[0], v.debut), 0) / 1000;
+    return h(
+      'div',
+      { class: 'frise' },
+      h('div', { class: 'frise-g' }, s),
+      h(
+        'p',
+        { class: 'hint phase' },
+        garde > 0
+          ? minutes(garde) + ' dans la zone, sur ' + minutes(T) + ' de vol.'
+          : 'Ce vol ne passe pas dans la zone.'
+      )
+    );
+  }
   var g = svg('rect', { x: 0, y: 0, height: 74, width: 0, class: 'ecarte' });
   var dr = svg('rect', { x: 0, y: 0, height: 74, width: 0, class: 'ecarte' });
   s.appendChild(g);
@@ -1291,6 +1330,80 @@ function frise(v) {
   return h('div', { class: 'frise' }, h('div', { class: 'frise-g' }, s, c1, c2), texte, auto);
 }
 
+/* ---------- Zone de vol ---------- */
+
+/** Le pilote entoure au doigt, sur la vue telle qu'elle est affichée (3D ou de dessus), la partie des trajectoires à
+ * garder. Sont retenus les moments où le drone apparaît dans le tracé. */
+function entourer() {
+  var vue = document.querySelector('.vue');
+  if (vue.querySelector('.calque')) return;
+  var t = $('toile');
+  var ligne = svg('polyline', { points: '' });
+  var dessin = svg('svg', { 'aria-hidden': 'true' });
+  dessin.appendChild(ligne);
+  var calque = h(
+    'div',
+    { class: 'calque' },
+    dessin,
+    h(
+      'div',
+      { class: 'consigne' },
+      h('strong', null, 'Entoure avec le doigt la partie du vol à garder'),
+      h('button', { type: 'button', class: 'btn sec small', id: 'annulerZone', onclick: finir }, 'Annuler')
+    )
+  );
+  var pts = null;
+  vue.classList.add('trace');
+  vue.appendChild(calque);
+  vue.scrollIntoView({ block: 'center' });
+  function finir() {
+    vue.classList.remove('trace');
+    calque.remove();
+    dessinerVols();
+  }
+  function ajouter(e) {
+    var r = t.getBoundingClientRect();
+    pts.push([e.clientX - r.left, e.clientY - r.top]);
+    ligne.setAttribute('points', pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+  }
+  dessin.addEventListener('pointerdown', function (e) {
+    if (pts) return; // deuxième doigt
+    dessin.setPointerCapture(e.pointerId);
+    pts = [];
+    ajouter(e);
+  });
+  dessin.addEventListener('pointermove', (e) => pts && ajouter(e));
+  dessin.addEventListener('pointercancel', function () {
+    pts = null;
+    ligne.setAttribute('points', '');
+  });
+  dessin.addEventListener('pointerup', function () {
+    var r = t.getBoundingClientRect();
+    var e = t.width / r.width;
+    var trace = (pts || []).map((p) => [p[0] * e, p[1] * e]);
+    pts = null;
+    ligne.setAttribute('points', '');
+    var parVol = {};
+    vols.forEach((v) => (parVol[v.numero] = []));
+    res.points.forEach(function (p) {
+      var q = scene.projeter(p.x, p.y, p.z);
+      parVol[p.vol].push({ t: p.t, dedans: !!q && C.dansTrace(trace, q[0], q[1]) });
+    });
+    var trouves = vols.map((v) => C.moments(parVol[v.numero]));
+    if (!trouves.some((m) => m.length)) {
+      toast('Le drone ne passe pas dans ce tracé : recommence en entourant la ligne blanche.');
+      return;
+    }
+    // Un vol décoché n'est pas dessiné : sa zone n'a pas été choisie, elle reste comme avant
+    vols.forEach(function (v, i) {
+      if (num.has(v.numero)) v.zone = trouves[i];
+    });
+    reglage.phase = 'zone';
+    finir();
+    recumuler(true);
+  });
+}
+
 function dessinerVols() {
   var z = zones.vols;
   z.textContent = '';
@@ -1317,7 +1430,7 @@ function dessinerVols() {
               composer();
             }
           ),
-          reglage.phase === 'recherche' ? frise(v) : null
+          reglage.phase === 'tout' ? null : frise(v)
         )
       );
     });
@@ -1332,18 +1445,32 @@ function dessinerVols() {
         [
           {
             v: 'recherche',
-            l: 'Recherche seule',
+            l: 'Recherche',
             aide: "Le décollage, l'aller, le retour et l'atterrissage sont mis de côté. Ils sont repérés automatiquement : déplace les curseurs jaunes si le découpage est faux. La courbe montre la hauteur du drone, la bande dessous la caméra utilisée."
+          },
+          {
+            v: 'zone',
+            l: 'Zone choisie',
+            aide: 'Seulement les moments où le drone était dans la zone que tu as entourée sur la carte.'
           },
           { v: 'tout', l: 'Vol entier', aide: "Du début à la fin de l'enregistrement." }
         ],
         () => reglage.phase,
         function (v) {
+          // Pas encore de zone : la choisir d'abord
+          if (v === 'zone' && !vols.some((x) => x.zone)) return entourer();
           reglage.phase = v;
-          remplir();
-          recumuler();
+          dessinerVols();
+          recumuler(true);
         }
       ),
+      reglage.phase === 'zone'
+        ? h(
+            'button',
+            { type: 'button', class: 'btn sec', id: 'refaireZone', onclick: entourer },
+            'Entourer une autre zone'
+          )
+        : null,
       liste
     )
   );
@@ -1511,7 +1638,7 @@ function enregistrer() {
       jour(vols[0].debut) +
       ', ' +
       pl(num.size, 'vol') +
-      (reglage.phase === 'recherche' ? ', recherche seule' : ''),
+      { recherche: ', recherche seule', zone: ', zone de vol choisie', tout: '' }[reglage.phase],
     u,
     t.height + u * 1.7
   );

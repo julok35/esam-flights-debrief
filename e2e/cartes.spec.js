@@ -98,6 +98,7 @@ test('carte et debrief : reliés depuis la carte, depuis la fiche, puis changés
   await prete(page);
   await page.click('#changer');
   await page.click('#detacher');
+  await expect(page.locator('#toast')).toContainText('détachée');
   await expect(page.locator('#choixDebrief')).toBeVisible();
   await page.goto('/#/');
   await page.locator('.card').filter({ hasText: 'Rex' }).locator('[data-act="voir"]').click();
@@ -183,4 +184,61 @@ test('table des cartes absente : les fiches se synchronisent quand même, messag
   await a.page.click('#syncNow');
   await expect.poll(() => Object.keys(sb.db.cartes).length).toBe(1);
   await a.ctx.close();
+});
+
+test('zone de vol entourée au doigt : seul ce morceau compte, gardé avec la carte, modifiable', async ({ page }) => {
+  await ign(page);
+  var loin = {
+    ...VOL,
+    etapes: [
+      { s: 60, x: 0, y: 0, haut: 100, cap: 0, site: -90, ecran: 'large' },
+      { s: 40, x: 0, y: 400, haut: 100, cap: 0, site: -90, ecran: 'large' },
+      { s: 120, x: 20, y: 420, haut: 100, cap: 0, site: -90, ecran: 'thermique' }
+    ]
+  };
+  await creerCarte(page, [fichier('DJI_1_0001_S.SRT', srt(loin, 'S'))]);
+  await page.click('#f-phase [data-v="tout"]');
+  await expect(page.locator('#cams')).toContainText('Grand angle');
+  await page.click('#btn3d'); // vue de dessus : le nord, donc la fin du vol, est en haut
+
+  await expect(page.locator('#toile')).toHaveAttribute('data-calculs', '1');
+
+  async function entourer(haut, bas, gauche, droite) {
+    var b = await page.locator('#toile').boundingBox();
+    var P = (x, y) => [b.x + b.width * x, b.y + b.height * y];
+    var coins = [P(gauche, haut), P(droite, haut), P(droite, bas), P(gauche, bas), P(gauche, haut)];
+    await page.mouse.move(...coins[0]);
+    await page.mouse.down();
+    for (var c of coins.slice(1)) await page.mouse.move(c[0], c[1], { steps: 4 });
+    await page.mouse.up();
+  }
+  await page.click('#btnZone');
+  await expect(page.locator('.consigne')).toContainText('Entoure avec le doigt');
+  await page.click('#annulerZone');
+  await expect(page.locator('.calque')).toHaveCount(0);
+  await expect(page.locator('#f-phase [data-v="tout"]')).toHaveAttribute('aria-checked', 'true');
+
+  // Bande étroite à gauche : le drone n'y passe pas
+  await page.click('#btnZone');
+  await entourer(0.3, 0.6, 0.01, 0.06);
+  await expect(page.locator('#toast')).toContainText('ne passe pas');
+  // Autour de la fin du vol
+  await entourer(0.12, 0.5, 0.08, 0.95);
+  await expect(page.locator('#f-phase [data-v="zone"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.phase')).toContainText('dans la zone, sur 4 min de vol');
+  await expect(page.locator('#z-etat')).toBeHidden();
+  var texte = await page.locator('.phase').innerText();
+  // Durée gardée, en secondes ou en minutes : une partie du vol seulement
+  var m = /^(\d+) (s|min)/.exec(texte);
+  var garde = Number(m[1]) * (m[2] === 'min' ? 60 : 1);
+  expect(garde).toBeGreaterThan(10);
+  expect(garde).toBeLessThan(200);
+
+  // Rechargée : la zone est toujours là ; retour possible à la recherche automatique
+  await page.reload();
+  await prete(page);
+  await expect(page.locator('.phase')).toHaveText(texte);
+  await expect(page.locator('#refaireZone')).toBeVisible();
+  await page.click('#f-phase [data-v="recherche"]');
+  await expect(page.locator('.phase')).toContainText('Recherche de');
 });

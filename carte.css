@@ -77,3 +77,12 @@
 #z-lien .q { margin-top: 12px; }
 #z-lien select, #z-lien input[type="text"] { width: 100%; min-height: 48px; font: 500 1rem var(--f-body); color: var(--fg); background: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .etat-synchro.err { color: var(--fg); font-weight: 600; }
+
+/* Choix de la zone de vol, au doigt sur la carte */
+#btnZone { position: absolute; left: 10px; top: 10px; }
+.calque { position: absolute; inset: 0; }
+.calque svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.calque polyline { fill: #FFD400; fill-opacity: .22; stroke: #FFD400; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.consigne { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: #111111; color: #FFFFFF; pointer-events: none; }
+.consigne .btn { pointer-events: auto; flex: none; }
+.vue.trace .outils, .vue.trace #btnZone { visibility: hidden; }

@@ -330,7 +330,8 @@ export function trajet(v) {
 
 /** Phase de recherche d'un vol, sans l'aller ni le retour : { debut, fin } en millisecondes.
  * Aller : le drone monte ou s'éloigne d'un bon pas. Il finit dès que le drone ralentit en l'air, ou revient vers le
- * décollage. Retour : la même chose, lue depuis l'atterrissage. Estimation, à ajuster par le pilote. */
+ * décollage. Une pause ou un demi-tour près du décollage ne compte pas : la recherche a lieu là où le drone passe
+ * l'essentiel de son temps. Retour : la même chose, lue depuis l'atterrissage. Estimation, à ajuster par le pilote. */
 export function recherche(v) {
   var m = trajet(v);
   var deco = v.deco || m[0];
@@ -345,12 +346,16 @@ var LENT = 3; // mètres par seconde
 function finTransit(m, base) {
   var j = 0;
   var loin = 0;
+  var ds = m.map((x) => distance(x, base));
+  var pres = 0.5 * ds.slice().sort((a, b) => a - b)[ds.length >> 1]; // moitié de la distance médiane
   for (var i = 0; i < m.length; i++) {
-    var d = distance(m[i], base);
+    var d = ds[i];
     // En l'air : la hauteur peut être négative quand la recherche se fait plus bas que le décollage
     var enVol = Math.abs(m[i].haut) >= 20 || d >= 80;
+    if (d < pres) continue;
     if (loin - d > 25 && enVol) return m[i];
     loin = Math.max(loin, d);
+    j = Math.max(j, i);
     while (j < m.length - 1 && Math.abs(m[j].t - m[i].t) < FENETRE) j += 1;
     var dt = Math.abs(m[j].t - m[i].t) / 1000;
     if (!enVol || dt < FENETRE / 1000) continue;
@@ -685,4 +690,30 @@ export function fusionner(parts) {
     });
   });
   return { couches: Object.values(couches), grossissement: Object.values(gros) };
+}
+
+/* ---------- Zone de vol entourée par le pilote ---------- */
+
+/** Le point (x, y) est-il dans le tracé [[x, y], ...], refermé d'office ? */
+export function dansTrace(trace, x, y) {
+  var dedans = false;
+  for (var i = 0, j = trace.length - 1; i < trace.length; j = i++) {
+    var a = trace[i];
+    var b = trace[j];
+    if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) dedans = !dedans;
+  }
+  return dedans;
+}
+
+/** Moments passés dans la zone : [[début, fin], ...] à partir de points { t, dedans } dans l'ordre du temps. Une sortie
+ * de moins de 5 secondes ne coupe pas le moment. */
+export function moments(points) {
+  var out = [];
+  points.forEach(function (p) {
+    if (!p.dedans) return;
+    var d = out[out.length - 1];
+    if (d && p.t - d[1] < 5000) d[1] = p.t;
+    else out.push([p.t, p.t]);
+  });
+  return out.map((m) => [m[0] - 500, m[1] + 500]);
 }

@@ -88,3 +88,19 @@ test('script SQL des cartes : accès réservé aux membres, rien pour les visite
   assert.match(s, /revoke all on public\.cartes from anon/);
   assert.doesNotMatch(s, /grant [^;]*\banon\b/);
 });
+
+test('zone de vol gardée avec la carte ; un vol ajouté ensuite n’en a pas', () => {
+  var v = [
+    { debut: 0, fin: 100000, zone: [[1000, 2000]] },
+    { debut: 200000, fin: 300000 }
+  ];
+  var z = K.zoneDe(v);
+  assert.deepEqual(z, [{ debut: 0, fin: 100000, moments: [[1000, 2000]] }]);
+  var n = [
+    { debut: 500, fin: 100000 },
+    { debut: 200000, fin: 300000 }
+  ];
+  K.appliquerZone(n, z);
+  assert.deepEqual([n[0].zone, n[1].zone], [[[1000, 2000]], undefined]);
+  assert.equal(K.zoneDe([v[1]]), null);
+});
