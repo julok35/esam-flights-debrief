@@ -2,6 +2,7 @@
 // plat à 1000 m, photo grise) ; les demandes sont relevées pour vérifier ce qui sort de l'appareil.
 import { test, expect } from '@playwright/test';
 import { srt, airdata } from '../test/vol-fictif.js';
+import { ign } from './ign-fictif.js';
 
 var VOL = {
   lat: 45.3,
@@ -31,27 +32,6 @@ var MISSION = {
   ]
 };
 var fichier = (nom, texte) => ({ name: nom, mimeType: 'text/plain', buffer: Buffer.from(texte, 'utf8') });
-var GRIS = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNoaGgAAAMEAYFL09IQAAAAAElFTkSuQmCC',
-  'base64'
-);
-
-async function ign(page) {
-  var urls = [];
-  await page.route('https://data.geopf.fr/**', function (route) {
-    var u = new URL(route.request().url());
-    urls.push(u);
-    var cors = { 'access-control-allow-origin': '*' };
-    if (u.pathname === '/wmts') return route.fulfill({ headers: cors, contentType: 'image/png', body: GRIS });
-    var n = Number(u.searchParams.get('WIDTH')) * Number(u.searchParams.get('HEIGHT'));
-    route.fulfill({
-      headers: cors,
-      contentType: 'image/x-bil;bits=32',
-      body: Buffer.from(new Float32Array(n).fill(1000).buffer)
-    });
-  });
-  return urls;
-}
 var prete = (page) => expect(page.locator('#toile')).toHaveAttribute('data-net', /\d/, { timeout: 30000 });
 
 test('carte de couverture : deux vols, caméra affichée, filtres, point vu et rush à revoir', async ({ page }) => {

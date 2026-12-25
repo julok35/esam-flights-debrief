@@ -6,7 +6,7 @@
 .depot.survol { border-color: var(--focus); background: var(--soft); }
 .depot h2 { margin: 0; font-size: 1.5rem; }
 .depot p { margin: 0; }
-.depot.replie { display: none; }
+
 #recu:not(:empty) { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .avis { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--hl); font-weight: 600; }
 .jauge { height: 12px; width: 100%; accent-color: var(--jaune); margin-top: 8px; }
@@ -70,3 +70,10 @@
   .q > .f + .f { margin-top: 4px; }
 }
 #intensite { width: 100%; height: 48px; accent-color: var(--jaune); margin: 0; }
+
+/* Cartes enregistrées */
+.bandeau { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.bandeau strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+#z-lien .q { margin-top: 12px; }
+#z-lien select, #z-lien input[type="text"] { width: 100%; min-height: 48px; font: 500 1rem var(--f-body); color: var(--fg); background: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.etat-synchro.err { color: var(--fg); font-weight: 600; }

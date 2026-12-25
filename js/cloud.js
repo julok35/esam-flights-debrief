@@ -3,6 +3,7 @@
  * REST de Supabase (Auth et PostgREST) avec fetch : aucune bibliothèque chargée. Les fiches restent d'abord sur
  * l'appareil ; la synchronisation recopie dans les deux sens, la plus récente l'emporte (sync.js). */
 import * as store from './store.js';
+import * as cartes from './cartes.js';
 import { planSync } from './sync.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
@@ -88,6 +89,8 @@ function errMsg(status, body, path) {
   if (status === 429) return 'Trop de demandes : attends quelques minutes avant de réessayer.';
   if (/^\/rest\//.test(p) && (b.code === '42501' || status === 403))
     return "Accès refusé : ton adresse n'est pas encore dans la liste des membres (table membres, voir docs/SUPABASE.md).";
+  if (/^\/rest\/v1\/cartes/.test(p) && (b.code === '42P01' || status === 404))
+    return 'Les cartes de couverture ne sont pas encore synchronisées : exécute une fois le script SQL des cartes (docs/SUPABASE.md).';
   if (b.code === '42P01' || /relation .* does not exist|schema cache/i.test(raw))
     return 'La table des fiches est absente : exécute le script SQL de docs/SUPABASE.md.';
   return 'Erreur du serveur (' + status + ')' + (raw ? ' : ' + raw : '');
@@ -253,13 +256,14 @@ function chunks(list, n) {
 var running = null;
 
 /**
- * Synchronise l'appareil et la base. Résout { envoyees, recues, supprimees, ids (recues ou supprimées ici) }.
+ * Synchronise l'appareil et la base. Résout { envoyees, recues, supprimees, ids (recues ou supprimées ici), cartes }.
+ * cartes : même bilan pour les cartes de couverture, avec erreur si leur table manque ; elle ne bloque pas les fiches.
  * Un seul passage à la fois : un appel pendant un passage attend ce passage.
  */
 export function sync() {
   if (running) return running;
   if (!configured() || !signedIn()) return Promise.reject(new CloudError('Synchronisation non activée.', 'off'));
-  var res = { envoyees: 0, recues: 0, supprimees: 0, ids: [] };
+  var res = { envoyees: 0, recues: 0, supprimees: 0, ids: [], cartes: null };
   running = Promise.all([
     store.all(),
     api('/rest/v1/' + TABLE + '?select=debrief_id,maj,supprime&limit=100000', {
@@ -329,12 +333,102 @@ export function sync() {
             )
           );
           res.envoyees = p.envoyer.length + p.supprimerEnLigne.length;
-          lsSet(LAST, new Date().toISOString());
-          return res;
         });
+    })
+    .then(syncCartes)
+    .then(function (c) {
+      res.cartes = c;
+      lsSet(LAST, new Date().toISOString());
+      return res;
     })
     .finally(function () {
       running = null;
     });
   return running;
+}
+
+/* ---------- Cartes de couverture ---------- */
+
+/** Synchronise les cartes. Les trajectoires (colonne donnees) partent avec la carte la première fois ; elles ne
+ * redescendent qu'à l'ouverture d'une carte (donneesCarte). */
+async function syncCartes() {
+  var res = { envoyees: 0, recues: 0, supprimees: 0, ids: [], erreur: '' };
+  var ici, enLigne;
+  try {
+    ici = await cartes.lister();
+  } catch (e) {
+    return res; // pas d'IndexedDB : pas de cartes sur cet appareil
+  }
+  try {
+    enLigne = await api('/rest/v1/cartes?select=carte_id,maj,supprime&limit=100000');
+  } catch (e) {
+    if (e.code !== 404) throw e;
+    res.erreur = e.message;
+    return res;
+  }
+  var p = planSync(ici, cartes.tombes(), enLigne || [], 'carte_id');
+  for (var c of p.envoyer) {
+    var d = await cartes.lireDonnees(c.carte_id);
+    var ligne = { carte_id: c.carte_id, debrief_id: c.debrief_id || null, maj: c.maj, supprime: false, data: c };
+    var absente = !(enLigne || []).some((r) => r.carte_id === c.carte_id);
+    var avec = d && d.id === c.donnees_id && (absente || !d.envoye);
+    if (avec) ligne.donnees = d.texte;
+    await posterCarte(ligne);
+    if (avec) await cartes.ecrireDonnees(Object.assign(d, { envoye: true }));
+  }
+  for (var s of p.supprimerEnLigne)
+    await posterCarte({
+      carte_id: s.carte_id,
+      debrief_id: null,
+      maj: s.maj,
+      supprime: true,
+      data: null,
+      donnees: null
+    });
+  for (var part of chunks(p.recuperer, 40)) {
+    var liste = part.map((id) => '"' + id.replace(/"/g, '') + '"').join(',');
+    var recu = await api(
+      '/rest/v1/cartes?select=data&supprime=eq.false&carte_id=in.(' + encodeURIComponent(liste) + ')'
+    );
+    for (var l of recu || []) {
+      if (!l.data || typeof l.data.carte_id !== 'string' || !Array.isArray(l.data.vols)) continue;
+      await cartes.ecrire(l.data);
+      res.recues += 1;
+      res.ids.push(l.data.carte_id);
+    }
+  }
+  for (var id of p.supprimerIci) {
+    await cartes.retirer(id);
+    res.supprimees += 1;
+    res.ids.push(id);
+  }
+  cartes.oublierTombes(p.oublierTombes.concat(p.supprimerEnLigne.map((x) => x.carte_id)));
+  res.envoyees = p.envoyer.length + p.supprimerEnLigne.length;
+  return res;
+}
+function posterCarte(ligne) {
+  return api('/rest/v1/cartes?on_conflict=carte_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: [ligne]
+  });
+}
+
+/** Trajectoires d'une carte : sur l'appareil si elles y sont, sinon téléchargées puis gardées. */
+export async function donneesCarte(carte) {
+  var d = await cartes.lireDonnees(carte.carte_id);
+  if (d && d.id === carte.donnees_id) return d.texte;
+  if (!configured() || !signedIn())
+    throw new CloudError(
+      "Les trajectoires de cette carte ne sont pas sur cet appareil : connecte-toi dans l'appli.",
+      'off'
+    );
+  var r = await api('/rest/v1/cartes?select=donnees&carte_id=eq.' + encodeURIComponent(carte.carte_id));
+  if (!r || !r[0] || !r[0].donnees)
+    throw new CloudError(
+      "Les trajectoires de cette carte ne sont pas en ligne : ouvre-la sur l'appareil qui l'a créée.",
+      'vide'
+    );
+  await cartes.ecrireDonnees({ carte_id: carte.carte_id, id: carte.donnees_id, texte: r[0].donnees, envoye: true });
+  return r[0].donnees;
 }

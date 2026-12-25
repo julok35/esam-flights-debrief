@@ -33,7 +33,9 @@ Sur https://supabase.com/dashboard : **New project**.
 
 **SQL Editor**, **New query** : coller tout le contenu de
 [`supabase/migrations/20261104120000_fiches.sql`](../supabase/migrations/20261104120000_fiches.sql), puis **Run**.
-Le script peut être relancé sans risque.
+Faire de même, ensuite, avec
+[`supabase/migrations/20261225170000_cartes.sql`](../supabase/migrations/20261225170000_cartes.sql) (cartes de couverture,
+depuis la v1.9.0). Les scripts peuvent être relancés sans risque.
 
 ### 3. Ajouter les membres
 
@@ -80,6 +82,18 @@ Deux possibilités :
 
 Écran **Synchronisation** : adresse e-mail, **Recevoir un e-mail de connexion**, puis ouvrir le lien de l'e-mail sur le même appareil (ou saisir le code, s'il y en a un). Les fiches déjà
 présentes sur le téléphone partent aussitôt ; celles des autres appareils arrivent.
+
+## Cartes de couverture
+
+Depuis la v1.9.0, les cartes de couverture suivent les fiches : même connexion, mêmes membres, mêmes règles (la plus
+récente l'emporte, une suppression est transmise). Table `cartes` :
+
+- `data` : nom, jour, vols, bornes de recherche ; `debrief_id` : le debrief relié ;
+- `donnees` : trajectoires, orientation et focale des caméras, compactées. Ni vidéo, ni fichier SRT ou CSV d'origine.
+  Compter environ 70 Ko pour un vol de 20 minutes avec les quatre flux. Téléchargées seulement à l'ouverture d'une carte.
+
+Tous les membres voient donc les lieux d'intervention et les trajectoires. Tant que le script SQL des cartes n'a pas été
+exécuté, elles restent sur l'appareil qui les a créées et les fiches se synchronisent normalement.
 
 ## Reprendre les anciens debriefs
 
@@ -140,6 +154,7 @@ téléphones et repartent à la synchronisation suivante.
 | --- | --- |
 | « Ton adresse n'est pas encore dans la liste des membres » | Ajouter l'adresse dans `membres` (étape 3), en minuscules. |
 | « La table des fiches est absente » | Relancer le script SQL (étape 2). |
+| « Les cartes de couverture ne sont pas encore synchronisées » | Exécuter le script SQL des cartes (étape 2). |
 | « Code incorrect ou expiré » | Le code vaut une heure et une seule fois : en demander un nouveau. |
 | « Limite d'envoi d'e-mails atteinte » | Sans SMTP personnel, Supabase envoie 2 e-mails par heure pour tout le projet : attendre une heure, ou configurer un SMTP (la limite se règle alors dans Authentication, Rate Limits). |
 | « Lien de connexion refusé » | Lien déjà utilisé ou expiré, ou adresse de l'appli absente des Redirect URLs (étape 4). |

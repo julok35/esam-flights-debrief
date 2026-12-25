@@ -15,6 +15,7 @@ import { tableau } from './tableau.js';
 import { readNote, decision } from './importer.js';
 import { noteNodes } from './view.js';
 import * as cloud from './cloud.js';
+import * as cartes from './cartes.js';
 
 var q = null;
 var cur = null; // fiche ouverte
@@ -241,8 +242,20 @@ function saveFiltres(f) {
   } catch (e) {}
 }
 
+/* Cartes de couverture reliées aux fiches (carte.html), relues avec la liste */
+var cartesListe = [];
+function lireCartes() {
+  return cartes.lister().then(
+    (l) => (cartesListe = l),
+    () => (cartesListe = [])
+  );
+}
+var carteDe = (f) => cartesListe.find((c) => c.debrief_id === f.debrief_id);
+var lienCarte = (c) => 'carte.html#c=' + encodeURIComponent(c.carte_id);
+
 function ficheCard(f) {
   var id = f.debrief_id;
+  var carte = carteDe(f);
   var del = confirmButton('Supprimer', 'Confirmer la suppression', function () {
     store.del(id).then(function () {
       toast('Fiche supprimée');
@@ -287,6 +300,7 @@ function ficheCard(f) {
         { type: 'button', class: 'btn', 'data-act': 'ouvrir', onclick: () => go(ficheLink(f)) },
         reste ? 'Compléter' : 'Ouvrir'
       ),
+      carte ? h('a', { class: 'btn sec', href: lienCarte(carte), 'data-act': 'carte' }, 'Carte') : null,
       del
     )
   );
@@ -295,7 +309,8 @@ function ficheCard(f) {
 function home() {
   cur = null;
   var seq = navSeq;
-  return store.all().then(function (all) {
+  return Promise.all([store.all(), lireCartes()]).then(function (x) {
+    var all = x[0];
     if (seq !== navSeq) return;
     var fl = loadFiltres();
     var listBox = h('div', { class: 'hist', id: 'histList' });
@@ -386,8 +401,8 @@ function home() {
     drawFilters();
     drawList();
     homeRefresh = function () {
-      return store.all().then(function (l) {
-        all = l;
+      return Promise.all([store.all(), lireCartes()]).then(function (y) {
+        all = y[0];
         if (!filters.childNodes.length) drawFilters();
         drawList();
       });
@@ -401,7 +416,7 @@ function home() {
           h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Tableau de bord'),
           h('a', { class: 'btn sec', href: '#/compte', id: 'accountBtn' }, 'Synchronisation')
         ),
-        h('a', { class: 'btn sec wide', href: 'carte.html', id: 'carteBtn' }, 'Carte de couverture'),
+        h('a', { class: 'btn sec wide', href: 'carte.html', id: 'carteBtn' }, 'Cartes de couverture'),
         syncLine(),
         h('h2', { class: 'sec-t' }, 'Debriefs'),
         filters,
@@ -644,11 +659,60 @@ function viewScreen() {
         h('a', { class: 'btn', href: '#/f/' + id + '/role', id: 'editBtn' }, 'Compléter'),
         h('a', { class: 'btn sec', href: '#/f/' + id + '/export', id: 'noteBtn' }, 'Note Obsidian')
       ),
+      carteBox(cur),
       resteBox(false),
       h('article', { class: 'block v-note', id: 'viewNote' }, noteNodes(toMarkdown(q, cur)))
     ],
     'Consultation'
   );
+}
+
+/** Carte de couverture du debrief consulté : l'ouvrir, relier celle du même jour, ou en ajouter une. */
+function carteBox(f) {
+  var box = h('div', { class: 'row', id: 'carteFiche' });
+  lireCartes().then(function (l) {
+    var c = carteDe(f);
+    var jour = String(f.answers.date || f.cree || '').slice(0, 10);
+    var libre = l.find((x) => !x.debrief_id && x.jour === jour);
+    if (c)
+      box.appendChild(
+        h(
+          'a',
+          { class: 'btn sec wide', href: lienCarte(c), id: 'voirCarte' },
+          'Voir la carte (' + c.vols.length + (c.vols.length > 1 ? ' vols)' : ' vol)')
+        )
+      );
+    else if (libre)
+      box.appendChild(
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn sec wide',
+            id: 'relierCarte',
+            onclick: function () {
+              libre.debrief_id = f.debrief_id;
+              libre.maj = new Date().toISOString();
+              cartes.ecrire(libre).then(function () {
+                toast('Carte reliée au debrief');
+                scheduleSync(0);
+                box.replaceWith(carteBox(f));
+              });
+            }
+          },
+          'Relier la carte du même jour'
+        )
+      );
+    else
+      box.appendChild(
+        h(
+          'a',
+          { class: 'btn sec wide', href: 'carte.html#debrief=' + encodeURIComponent(f.debrief_id), id: 'ajouterCarte' },
+          'Ajouter la carte des vols'
+        )
+      );
+  });
+  return box;
 }
 
 /* ---------- Cadre d'une fiche ---------- */
@@ -1082,7 +1146,9 @@ function syncText() {
   if (syncState.err) return syncState.err;
   if (navigator.onLine === false) return 'Hors ligne : synchronisation au retour du réseau.';
   var l = cloud.lastSync();
-  return l ? 'Synchronisé le ' + dateTime(l) + '.' : 'Synchronisation à venir.';
+  return l
+    ? 'Synchronisé le ' + dateTime(l) + '.' + (syncState.cartes ? ' ' + syncState.cartes : '')
+    : 'Synchronisation à venir.';
 }
 function drawSync() {
   syncViews = syncViews.filter(function (el) {
@@ -1099,6 +1165,17 @@ function syncLine() {
   p.textContent = syncText();
   p.classList.toggle('err', !!syncState.err);
   return p;
+}
+
+/** « ; cartes : 1 envoyée, 2 reçues » : rien si aucune carte n'a bougé. */
+function bilanCartes(c) {
+  if (!c) return '';
+  var l = [
+    [c.envoyees, 'envoyée'],
+    [c.recues, 'reçue'],
+    [c.supprimees, 'supprimée']
+  ].filter((x) => x[0]);
+  return l.length ? ' ; cartes : ' + l.map((x) => x[0] + ' ' + x[1] + (x[0] > 1 ? 's' : '')).join(', ') : '';
 }
 
 function scheduleSync(delay) {
@@ -1118,7 +1195,7 @@ function runSync() {
   drawSync();
   return cloud.sync().then(
     function (r) {
-      syncState = { busy: false, err: '' };
+      syncState = { busy: false, err: '', cartes: (r.cartes && r.cartes.erreur) || '' };
       drawSync();
       afterSync(r);
       return r;
@@ -1133,7 +1210,7 @@ function runSync() {
 
 /** Fiches reçues ou supprimées par la synchronisation : l'écran affiché est mis à jour. */
 function afterSync(r) {
-  if (!r || !r.ids.length) return;
+  if (!r || !(r.ids.length || (r.cartes && r.cartes.ids.length))) return;
   if (!cur) {
     if (homeRefresh) homeRefresh();
     else if (location.hash === '#/stats') statsScreen();
@@ -1455,6 +1532,7 @@ function accountScreen() {
                         ' reçue' +
                         (r.recues > 1 ? 's' : '') +
                         (r.supprimees ? ', ' + r.supprimees + ' supprimée' + (r.supprimees > 1 ? 's' : '') : '') +
+                        bilanCartes(r.cartes) +
                         '.',
                       'ok'
                     );
