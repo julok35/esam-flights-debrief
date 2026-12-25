@@ -1,7 +1,7 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.4
-date_maj: 2026-11-29
+version: 0.6
+date_maj: 2026-12-25
 statut: Brouillon
 responsable: Julien de Feydeau
 questionnaire_version: 2.2
@@ -64,12 +64,14 @@ Les réponses servent quatre usages, par ordre de priorité :
   - ce qu'il reste à faire pour clore un debrief, visible à l'accueil et dans la fiche (section 5.5) ;
   - tableau de bord à la place de l'écran des statistiques : tendances et récurrences (section 6.11) ;
   - choix du rôle mis de côté (section 2).
+- *Ajout v0.6 (décision du responsable du 2026-12-25)* :
+  - carte de couverture : zones regardées par la caméra du drone, à partir des SRT et des logs de vol (section 6.12).
 
 **Hors périmètre (v1)**
 
 - ~~Pas de serveur, pas de compte, pas de synchronisation en ligne entre appareils.~~ Levé en v0.2 : synchronisation facultative par Supabase, l'appli restant entièrement utilisable sans compte.
 - Pas de ressaisie des données Pat'rouille (requérant, animal, chronologie, issue) ni Airdata (vols, durées, trajectoires, batteries par vol, alertes). Seule exception : la durée totale de vol de F12, estimée de mémoire par le pilote, qui sert uniquement à dimensionner les cartes SD et le boîtier de sauvegarde ; les durées exactes restent celles d'Airdata (section 9).
-- Pas de calcul dans l'appli à partir des logs Airdata : ce post-traitement est fait par Claude, hors appli (section 9).
+- Pas de calcul dans l'appli à partir des logs Airdata : ce post-traitement est fait par Claude, hors appli (section 9). Seule exception, depuis la v0.6 : la carte de couverture (section 6.12), page séparée qui ne lit ni ne modifie aucune fiche.
 - Pas de nom de personne : uniquement des rôles.
 
 ## 4. Contraintes techniques
@@ -77,7 +79,7 @@ Les réponses servent quatre usages, par ordre de priorité :
 - **Application web statique**, hébergée sur GitHub Pages, sur le modèle du dépôt existant `julok35/esam-gps`.
 - **PWA hors ligne** : manifest et service worker. Après une première ouverture avec réseau, l'appli doit s'ouvrir et fonctionner entièrement sans réseau, et être installable sur l'écran d'accueil.
 - **Pas de framework lourd.** HTML, CSS et JavaScript simples, ou un outillage léger si justifié. Aucune dépendance chargée à l'exécution depuis un CDN : tout est embarqué dans le dépôt pour garantir le hors ligne.
-- **Stockage local** : IndexedDB, ou localStorage avec gestion d'erreur. Aucune donnée ne quitte l'appareil, sauf par export volontaire de l'utilisateur ou par la synchronisation, une fois que l'utilisateur l'a activée en se connectant.
+- **Stockage local** : IndexedDB, ou localStorage avec gestion d'erreur. Aucune donnée ne quitte l'appareil, sauf par export volontaire de l'utilisateur ou par la synchronisation, une fois que l'utilisateur l'a activée en se connectant. La carte de couverture (section 6.12) demande en plus à l'IGN le relief et le fond de carte de la zone.
 - **Synchronisation (v0.2)** : base Supabase hébergée en Europe, appelée directement par ses API REST, sans bibliothèque. Connexion sans mot de passe (code à usage unique ou lien reçu par e-mail). Tous les membres voient et modifient toutes les fiches ; un membre est une adresse de la table `membres`, protégée par les règles d'accès de la base (RLS). L'appareil reste la référence : saisie hors ligne, recopie dans les deux sens dès que le réseau revient, la fiche modifiée en dernier l'emporte, une suppression est transmise aux autres appareils. Mise en place : `docs/SUPABASE.md`.
 - **Export** :
   - copie dans le presse-papiers ;
@@ -96,7 +98,7 @@ Les réponses servent quatre usages, par ordre de priorité :
 
 - Liste des fiches enregistrées sur l'appareil (et synchronisées, le cas échéant). Pour chaque fiche : titre, numéro Pat'rouille, statut (à chaud fait, à froid en cours, terminé), résumé (engagement, apport, quasi-incident), dernière modification, et pour un debrief non terminé ce qu'il reste à renseigner (section 5.5).
 - Recherche (sans tenir compte des accents ni des majuscules, y compris dans les textes libres), filtres par état et par année, tri par date d'intervention ou par dernière modification.
-- Accès au tableau de bord et à la synchronisation, état de la synchronisation.
+- Accès au tableau de bord, à la carte de couverture et à la synchronisation, état de la synchronisation.
 - Actions :
   - nouvelle fiche ;
   - consulter (note affichée en lecture) ;
@@ -362,6 +364,19 @@ Le tableau de bord remplace l'écran des statistiques. Il est calculé sur l'app
 - La liste des signaux suivis est dans `js/tendances.js` : toute question fermée ajoutée au questionnaire doit y être reprise.
 - **Fiches à vérifier** (section 6.10) et répartition des réponses de chaque question : inchangées.
 
+### 6.12 Carte de couverture (v0.6)
+
+Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre questions après une intervention : quelles zones ont été regardées, combien de temps, avec quel zoom, avec quelle caméra. Fonctionnement et limites : `docs/CARTE_COUVERTURE.md`.
+
+- **Entrées** : SRT de la carte SD et logs de vol en CSV (Airdata ou Open DroneLog), de tous les vols de l'intervention, déposés ensemble. Les vidéos ne sont pas lues.
+- **Calcul** : champ de la caméra projeté sur le relief LiDAR HD de l'IGN, complété par le RGE ALTI ; ce que le relief cache n'est pas compté. Portée réglable selon la taille à l'image d'un animal de 50 cm.
+- **Caméra** : « Affiché à l'écran » (caméra regardée sur la radiocommande, lue dans la focale du SRT du flux Screen) ou « Enregistré par les caméras ». Sans SRT, la caméra est indiquée comme inconnue.
+- **Affichage** : couleur selon le temps passé, le zoom maximal ou la caméra principale ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; durée et surface vue par caméra ; image à enregistrer.
+- **Détail d'un point** : passages de la caméra, avec le rush et l'instant où les revoir.
+- **Confidentialité** : les fichiers restent sur l'appareil. Seule l'emprise de la carte est demandée à l'IGN, et seulement une fois le calcul lancé. La page a sa propre règle de sécurité ; le reste de l'appli n'a pas accès à l'IGN.
+- **Hors ligne** : la page s'ouvre sans réseau, mais le calcul demande une connexion.
+- **Avertissement affiché** : une zone colorée est passée à l'image, elle n'est pas pour autant écartée ; en forêt, la caméra a pu ne voir que la cime des arbres.
+
 ## 7. Données et export
 
 ### 7.1 Note Markdown
@@ -408,11 +423,11 @@ Ces traitements sont faits par Claude à partir des notes exportées. L'appli do
 
 ## 10. Exigences non fonctionnelles
 
-- **Hors ligne** : toutes les fonctions sauf la première installation.
+- **Hors ligne** : toutes les fonctions sauf la première installation et le calcul de la carte de couverture (section 6.12).
 - **Performance** : ouverture en moins de 2 secondes sur un smartphone récent, saisie sans latence perceptible.
 - **Compatibilité** : Chrome Android (cible principale : Samsung Galaxy S24 Ultra), Safari iOS récent.
 - **Robustesse** : aucune perte de saisie en cas de fermeture de l'onglet, de mise en veille ou de batterie faible.
-- **Confidentialité** : aucune donnée envoyée à un service tiers, aucun outil d'analyse d'audience.
+- **Confidentialité** : aucune donnée envoyée à un service tiers, sauf l'emprise de la carte de couverture demandée à l'IGN (section 6.12) ; aucun outil d'analyse d'audience.
 - **Accessibilité** : focus visible, libellés associés aux champs, respect de `prefers-reduced-motion`.
 
 ## 11. Critères d'acceptation
@@ -433,6 +448,7 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 12. (v0.4) Un debrief non terminé affiche ce qu'il reste à renseigner à l'accueil et dans la note ; une ligne mène à la question ; clore avec des réponses manquantes demande une confirmation dans la page.
 13. (v0.4) Une fiche s'ouvre sans écran de rôle.
 14. (v0.4) Le tableau de bord affiche les indicateurs avec leur tendance, l'évolution dans le temps, et les points récurrents avec les debriefs concernés.
+15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
 
 ## 12. Livrables et organisation
 
@@ -460,3 +476,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.3 | 2026-11-07 | Questionnaire 2.1 : confirmation C1 / F7, aide « sans apport » en C2, obstacles repérés en F6, bandeau C2 / F9, F12 en durée de vol avec volume estimé, fiches à vérifier dans les statistiques. Compatibilité des fiches 2.0. |
 | 0.4 | 2026-11-29 | Questionnaire 2.2 : météo (C6 à chaud, F15 à froid). Reste à faire et clôture, tableau de bord (tendances, récurrences), choix du rôle mis de côté. |
 | 0.5 | 2026-12-04 | Indicateurs clés du tableau de bord revus : animal localisé, quasi-incident grave, départ mal préparé, frein maîtrisable, heures de vol ; drone engagé, vols avec apport et debriefs terminés retirés. Questionnaire inchangé. |
+| 0.6 | 2026-12-25 | Carte de couverture (section 6.12) : zones regardées par la caméra, à partir des SRT et des logs de vol, sur le relief de l'IGN. Exceptions correspondantes aux sections 3, 4 et 10. Questionnaire inchangé. |
