@@ -15,6 +15,7 @@ Sur le téléphone, ouvrir ce lien puis « Ajouter à l'écran d'accueil » pour
 - Export par copie, fichier .md ou partage natif (vers Obsidian sur Android) ; reprise d'une note par collage ou fichier.
 - **Historique** : recherche (y compris dans les textes libres), filtres par état et par année, consultation d'une fiche en lecture.
 - **Tableau de bord** : indicateurs clés avec leur tendance, évolution dans le temps, ce qui revient d'un debrief à l'autre (par thème, avec les debriefs concernés), fiches à vérifier, répartition des réponses de chaque question.
+- **Carte de couverture** : zones regardées par la caméra, temps passé, zoom, thermique ou grand angle, à partir des SRT et des logs de vol (Airdata ou Open DroneLog), sur le relief LiDAR HD de l'IGN. Voir [docs/CARTE_COUVERTURE.md](docs/CARTE_COUVERTURE.md).
 - **Import groupé** de notes Obsidian déjà exportées : plusieurs fichiers ou un dossier entier.
 - **Synchronisation facultative entre appareils** avec Supabase (connexion par code reçu par e-mail) : voir [docs/SUPABASE.md](docs/SUPABASE.md).
 - Installable sur l'écran d'accueil, fonctionne sans réseau après une première ouverture. Sans synchronisation activée, aucune donnée ne quitte le téléphone sans export volontaire.
@@ -46,6 +47,9 @@ Site statique sans build, servi tel quel (GitHub Pages), sur le modèle de `julo
 | `js/config.js` | Adresse et clé publique du projet Supabase ; débit d'enregistrement du drone pour F12 (à calibrer : [docs/CALIBRAGE_DEBIT.md](docs/CALIBRAGE_DEBIT.md)) ; choix du rôle (`CHOIX_ROLE`) |
 | `supabase/migrations/` | Tables, règles d'accès et déclencheur de la base ; fonction `battement()` |
 | `scripts/battement.js`, `.github/workflows/battement-supabase.yml` | Requêtes planifiées (4 passages par jour) qui évitent la mise en pause du projet Supabase ([docs/SUPABASE.md](docs/SUPABASE.md)) |
+| `carte.html`, `carte.css`, `js/carte.js` | Carte de couverture : page séparée, avec sa propre règle de sécurité (accès à l'IGN) |
+| `js/couverture.js` | Carte de couverture, calculs : lecture des SRT et des CSV, optique, projection sur le relief |
+| `js/ign.js` | Relief et fonds de carte de l'IGN |
 | `js/geo.js` | Position du téléphone pour préremplir le lieu (GPS de l'appareil, sans service tiers) |
 | `js/exporter.js` | Copie, téléchargement, partage natif, avec replis |
 | `sw.js`, `manifest.webmanifest` | Hors ligne et installation |

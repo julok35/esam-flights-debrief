@@ -2,6 +2,15 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.7.0 - 2026-12-25
+
+Questionnaire inchangé (2.2).
+
+- Carte de couverture (page `carte.html`, bouton sur l'accueil) : dépôt des SRT et des logs CSV d'Airdata ou d'Open DroneLog de tous les vols d'une intervention, projection de ce que voyait la caméra sur le relief LiDAR HD de l'IGN, en tenant compte de ce que le relief cache.
+  - Couleur selon le temps passé, le zoom maximal ou la caméra ; filtres par caméra et par vol ; surface vue et durée par caméra.
+  - « Affiché à l'écran » : la caméra regardée sur la radiocommande est lue dans la focale du SRT du flux Screen (`_S`). « Enregistré par les caméras » : ce que chaque caméra a filmé.
+  - Un point touché indique quand il a été vu, et le rush et l'instant où le revoir.
+
 ## 1.6.1 - 2026-12-05
 
 - Connexion : message clair quand la limite d'envoi d'e-mails de Supabase est atteinte (2 par heure pour tout le projet sans serveur d'envoi personnel), au lieu de « attends une minute ».

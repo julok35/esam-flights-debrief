@@ -1,10 +1,12 @@
 /* Service worker Debrief drone ESAM : toute l'appli en cache à l'installation, servie depuis le cache (le terrain est
  * souvent sans réseau). Nouvelle version de l'appli : nouveau nom de cache, l'ancien est supprimé. */
-var V = 'esam-debrief-v1.6.1';
+var V = 'esam-debrief-v1.7.0';
 var SHELL = [
   './',
   'index.html',
   'app.css',
+  'carte.html',
+  'carte.css',
   'manifest.webmanifest',
   'questionnaire.json',
   'logo.png',
@@ -13,13 +15,16 @@ var SHELL = [
   'icon-maskable-192.png',
   'icon-maskable-512.png',
   'js/app.js',
+  'js/carte.js',
   'js/cloud.js',
   'js/coherence.js',
   'js/config.js',
+  'js/couverture.js',
   'js/exporter.js',
   'js/form.js',
   'js/geo.js',
   'js/history.js',
+  'js/ign.js',
   'js/importer.js',
   'js/markdown.js',
   'js/model.js',
@@ -80,7 +85,8 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  var nav = req.mode === 'navigate';
+  // Deux pages : l'appli et la carte de couverture
+  var nav = req.mode === 'navigate' && !/\/carte\.html$/.test(new URL(req.url).pathname);
   e.respondWith(
     caches.match(nav ? 'index.html' : req, { cacheName: V, ignoreSearch: true }).then(function (hit) {
       return hit || fetch(req);
