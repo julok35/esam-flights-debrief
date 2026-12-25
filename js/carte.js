@@ -755,7 +755,9 @@ function recumuler(recadrer) {
       if (!(await cumul(res, no))) return;
       tracer();
       composer();
-      if (recadrer === true) scene.cadrer(emprise());
+      // Jamais pendant un tracé : la vue bougerait sous le doigt
+      if (recadrer === true && !document.querySelector('.calque')) scene.cadrer(emprise());
+      $('toile').dataset.calculs = String(Number($('toile').dataset.calculs || 0) + 1);
       if (point) detail(point.x, point.y);
     } catch (e) {
       if (no === essai) avancer(e.message, 0, true);

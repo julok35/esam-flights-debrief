@@ -98,6 +98,7 @@ test('carte et debrief : reliés depuis la carte, depuis la fiche, puis changés
   await prete(page);
   await page.click('#changer');
   await page.click('#detacher');
+  await expect(page.locator('#toast')).toContainText('détachée');
   await expect(page.locator('#choixDebrief')).toBeVisible();
   await page.goto('/#/');
   await page.locator('.card').filter({ hasText: 'Rex' }).locator('[data-act="voir"]').click();
@@ -200,10 +201,12 @@ test('zone de vol entourée au doigt : seul ce morceau compte, gardé avec la ca
   await expect(page.locator('#cams')).toContainText('Grand angle');
   await page.click('#btn3d'); // vue de dessus : le nord, donc la fin du vol, est en haut
 
-  async function entourer(haut, bas) {
+  await expect(page.locator('#toile')).toHaveAttribute('data-calculs', '1');
+
+  async function entourer(haut, bas, gauche, droite) {
     var b = await page.locator('#toile').boundingBox();
     var P = (x, y) => [b.x + b.width * x, b.y + b.height * y];
-    var coins = [P(0.08, haut), P(0.7, haut), P(0.7, bas), P(0.08, bas), P(0.08, haut)];
+    var coins = [P(gauche, haut), P(droite, haut), P(droite, bas), P(gauche, bas), P(gauche, haut)];
     await page.mouse.move(...coins[0]);
     await page.mouse.down();
     for (var c of coins.slice(1)) await page.mouse.move(c[0], c[1], { steps: 4 });
@@ -215,12 +218,12 @@ test('zone de vol entourée au doigt : seul ce morceau compte, gardé avec la ca
   await expect(page.locator('.calque')).toHaveCount(0);
   await expect(page.locator('#f-phase [data-v="tout"]')).toHaveAttribute('aria-checked', 'true');
 
-  // Tout en haut à gauche : le drone n'y passe pas
+  // Bande étroite à gauche : le drone n'y passe pas
   await page.click('#btnZone');
-  await entourer(0.13, 0.14);
+  await entourer(0.3, 0.6, 0.01, 0.06);
   await expect(page.locator('#toast')).toContainText('ne passe pas');
   // Autour de la fin du vol
-  await entourer(0.13, 0.5);
+  await entourer(0.12, 0.5, 0.08, 0.95);
   await expect(page.locator('#f-phase [data-v="zone"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.phase')).toContainText('dans la zone, sur 4 min de vol');
   await expect(page.locator('#z-etat')).toBeHidden();
