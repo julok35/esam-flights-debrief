@@ -2,6 +2,13 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.10.0 - 2026-12-25
+
+Cahier des charges v0.9, questionnaire inchangé (2.2).
+
+- Carte de couverture, zone de vol : bouton « Choisir la zone de vol », puis tracé au doigt autour de la partie des trajectoires à garder, en 3D ou vu de dessus. Seuls les moments où le drone était dans la zone comptent ; la vue se recadre dessus. La zone est gardée avec la carte et partagée, avec le choix de la partie à compter (recherche, zone choisie, vol entier).
+- Repérage automatique de l'aller et du retour : une pause ou un demi-tour près du décollage ne fait plus commencer la recherche.
+
 ## 1.9.0 - 2026-12-25
 
 Cahier des charges v0.8, questionnaire inchangé (2.2). **Script SQL à exécuter une fois** : `supabase/migrations/20261225170000_cartes.sql` (voir `docs/SUPABASE.md`).

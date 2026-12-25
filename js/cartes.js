@@ -2,7 +2,7 @@
  * pour ne pas toucher à celle des fiches. Deux tables : « cartes » (titre, vols, debrief relié, bornes de recherche :
  * léger, lu en liste) et « donnees » (trajectoires compactées, lues à l'ouverture d'une carte seulement).
  * Une carte : { carte_id, cree, maj, titre, jour, debrief_id, vols: [{ debut, fin }], phases: [{ debut, fin, de, a }],
- * donnees_id }. Synchronisation : cloud.js, table « cartes ». */
+ * zone: [{ debut, fin, moments }] ou null, compter: 'recherche', 'zone' ou 'tout', donnees_id }. Synchronisation : cloud.js, table « cartes ». */
 import { uid } from './model.js';
 
 var DB = 'esam-cartes';
@@ -125,6 +125,18 @@ export function appliquerPhases(vols, phases) {
   (phases || []).forEach(function (p) {
     var v = vols.find((x) => seCroisent(x, p));
     if (v) v.phase = { debut: Math.max(v.debut, p.de), fin: Math.min(v.fin, p.a) };
+  });
+}
+
+/** Zone de vol entourée par le pilote, notée en moments par vol ; un vol ajouté plus tard n'en a pas. */
+export function zoneDe(vols) {
+  var l = vols.filter((v) => v.zone).map((v) => ({ debut: v.debut, fin: v.fin, moments: v.zone }));
+  return l.length ? l : null;
+}
+export function appliquerZone(vols, zone) {
+  (zone || []).forEach(function (z) {
+    var v = vols.find((x) => seCroisent(x, z));
+    if (v) v.zone = z.moments;
   });
 }
 

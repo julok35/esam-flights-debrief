@@ -1,6 +1,6 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.8
+version: 0.9
 date_maj: 2026-12-25
 statut: Brouillon
 responsable: Julien de Feydeau
@@ -372,6 +372,7 @@ Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre 
 - **Calcul** : champ de la caméra projeté sur le relief LiDAR HD de l'IGN, complété par le RGE ALTI ; ce que le relief cache n'est pas compté. Au-delà d'une certaine distance, une zone n'est pas comptée : un animal de 50 cm y serait trop petit à l'image (réglable).
 - **Caméra** : « Affiché à l'écran » (caméra regardée sur la radiocommande, lue dans la focale du SRT du flux Screen) ou « Enregistré par les caméras ». Sans SRT, la caméra est indiquée comme inconnue.
 - **Phases de vol (v0.7)** : par défaut, seule la recherche compte. Le décollage, l'aller, le retour et l'atterrissage sont repérés automatiquement et mis de côté ; le pilote peut déplacer les bornes de chaque vol, ou garder le vol entier.
+- **Zone de vol (v0.9)** : le pilote peut entourer au doigt, sur la carte, la partie des trajectoires à considérer ; seuls les moments passés dans cette zone comptent.
 - **Affichage** : carte en 3D sur le relief, ou vue de dessus (v0.7) ; image nette à tous les niveaux de zoom. Couleur selon la durée, la caméra ou le zoom ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; intensité des couleurs réglable ; durée et surface vue par caméra ; image à enregistrer.
 - **Menus (v0.7)** : la carte d'abord, puis une question par réglage, en langage courant et avec son explication ; les réglages techniques sont repliés.
 - **Détail d'un point** : passages de la caméra, avec le rush et l'instant où les revoir.
@@ -484,3 +485,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.6 | 2026-12-25 | Carte de couverture (section 6.12) : zones regardées par la caméra, à partir des SRT et des logs de vol, sur le relief de l'IGN. Exceptions correspondantes aux sections 3, 4 et 10. Questionnaire inchangé. |
 | 0.7 | 2026-12-25 | Carte de couverture après un premier essai du responsable : vue 3D, netteté, phases de vol, menus en langage courant (section 6.12). Questionnaire inchangé. |
 | 0.8 | 2026-12-25 | Cartes de couverture enregistrées, reliées aux debriefs et synchronisées (section 6.12). Questionnaire inchangé. |
+| 0.9 | 2026-12-25 | Carte de couverture : choix de la zone de vol au doigt (section 6.12). Questionnaire inchangé. |

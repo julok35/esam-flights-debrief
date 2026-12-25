@@ -314,3 +314,42 @@ test('recherche plus bas que le décollage : hauteur négative acceptée, passag
   var d = C.constituerVols([lu(sol, 'DJI_1_0001_S.SRT')], [])[0].deco;
   assert.ok(Math.abs(d.lat - 45.3) < 1e-5 && d.haut === 0);
 });
+
+test("phases : une pause juste après le décollage ne fait pas commencer la recherche avant l'arrivée sur zone", () => {
+  var pause = {
+    ...MISSION,
+    etapes: [
+      { s: 15, x: 0, y: 0, haut: 60, cap: 0, site: 0, ecran: 'large' },
+      { s: 25, x: 0, y: 10, haut: 60, cap: 0, site: 0, ecran: 'large' }, // pause au-dessus du décollage
+      { s: 60, x: 0, y: 700, haut: 100, cap: 0, site: -10, ecran: 'large' },
+      { s: 200, x: 100, y: 760, haut: 100, cap: 90, site: -50, ecran: 'thermique' },
+      { s: 60, x: 0, y: 20, haut: 60, cap: 180, site: 0, ecran: 'large' },
+      { s: 25, x: 0, y: 5, haut: 60, cap: 180, site: 0, ecran: 'large' },
+      { s: 15, x: 0, y: 5, haut: 0, cap: 180, site: 0, ecran: 'large' }
+    ]
+  };
+  var v = C.constituerVols([lu(pause, 'DJI_1_0001_S.SRT')], [])[0];
+  var p = C.recherche(v);
+  var a = (p.debut - v.debut) / 1000;
+  var b = (p.fin - v.debut) / 1000;
+  assert.ok(a > 85 && a < 105, 'début ' + a);
+  assert.ok(b > 290 && b < 315, 'fin ' + b);
+});
+
+test('zone entourée : points dans le tracé, moments regroupés, courte sortie ignorée', () => {
+  var carre = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10]
+  ];
+  assert.ok(C.dansTrace(carre, 5, 5));
+  assert.ok(!C.dansTrace(carre, 15, 5) && !C.dansTrace(carre, -1, 5));
+  assert.ok(!C.dansTrace([], 5, 5));
+  var pts = [0, 1, 2, 3, 6, 7, 30, 31].map((s) => ({ t: s * 1000, dedans: s !== 2 }));
+  assert.deepEqual(C.moments(pts), [
+    [-500, 7500],
+    [29500, 31500]
+  ]);
+  assert.deepEqual(C.moments([{ t: 0, dedans: false }]), []);
+});
