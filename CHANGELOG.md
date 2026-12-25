@@ -2,6 +2,17 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.8.0 - 2026-12-25
+
+Carte de couverture revue après un premier essai sur trois vols réels. Cahier des charges v0.7, questionnaire inchangé (2.2).
+
+- Vue 3D du relief (déplacer, tourner, incliner, zoomer), avec bascule en vue de dessus. Affichage WebGL 2, sans bibliothèque.
+- Image nette : limites des zones calculées à chaque niveau de zoom, photo aérienne rechargée en pleine résolution (20 cm) là où l'on regarde, relief au pas de 1 m quand l'étendue le permet. Fonds de carte lus en tuiles, plus rapides.
+- Phases de vol : le décollage, l'aller, le retour et l'atterrissage sont repérés et mis de côté. Une frise par vol (hauteur, caméra affichée) permet de déplacer les bornes de la recherche ; « Vol entier » garde tout.
+- Menus réécrits : la carte d'abord, une question par réglage avec son explication, choix unique et cases à cocher distincts. « Caméra principale » devient « Caméra » ; la limite « animal de 50 cm » devient une distance, dans les réglages avancés. Intensité des couleurs réglable.
+- Altitude du drone sans log de vol : calée sur le film qui commence ou finit au sol, et sur les autres vols de l'intervention à défaut.
+- Calcul réparti sur plusieurs cœurs.
+
 ## 1.7.1 - 2026-12-25
 
 - Carte de couverture : rappel sous la carte qu'une zone colorée est passée à l'image, sans être écartée pour autant.

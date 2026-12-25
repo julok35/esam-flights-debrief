@@ -1,8 +1,11 @@
-/* Page « Carte de couverture » (carte.html) : dépôt des fichiers d'une intervention, calcul, carte, détail d'un point.
- * Les fichiers sont lus dans le navigateur et n'en sortent pas ; seules les emprises des cartes vont à l'IGN (ign.js). */
-import { $, h, choice, toast } from './util.js';
+/* Page « Carte de couverture » (carte.html) : dépôt des fichiers d'une intervention, calcul, carte en 3D ou de dessus,
+ * phases de vol, détail d'un point. Les fichiers sont lus dans le navigateur et n'en sortent pas ; seules les emprises
+ * des cartes vont à l'IGN (ign.js). Calculs : couverture.js, calcul.js. Dessin : scene.js. */
+import { $, h, toast } from './util.js';
 import * as C from './couverture.js';
 import * as ign from './ign.js';
+import { parallele, arreter } from './calcul.js';
+import { creerScene, coder } from './scene.js';
 
 // Durées cumulées par case : classes fixes, donc comparables d'une intervention à l'autre. Une seule teinte, du clair au foncé.
 var DUREES = [
@@ -19,26 +22,93 @@ var ZOOMS = [
   { max: Infinity, l: 'plus de x40', c: [116, 58, 0] }
 ];
 var COULEURS = { thermique: [230, 51, 42], zoom: [255, 212, 0], large: [42, 120, 214], inconnue: [235, 235, 235] };
-var OPACITE = 165;
+var rgb = (c) => 'rgb(' + c.join(',') + ')';
 
 var fichiers = { srts: [], logs: [], refus: [] };
 var vols = [];
-var reglage = { source: 'ecran', pixels: 1, fond: 'ortho', teinte: 'temps' };
+var reglage = {
+  source: 'ecran',
+  pixels: 1,
+  fond: 'ortho',
+  teinte: 'temps',
+  phase: 'recherche',
+  relief: true,
+  intensite: 50
+};
+var cams = new Set(C.CAMERAS.map((c) => c.v)); // caméras cochées
+var num = new Set(); // vols cochés
 var res = null; // résultat du dernier calcul
-var vue = null; // carte affichée
-var essai = 0; // calcul en cours : un nouveau calcul annule le précédent
+var scene = null;
+var point = null; // point touché
+var essai = 0; // un nouveau calcul annule le précédent
 
 var app = $('app');
 var zones = {};
-['depot', 'liste', 'reglages', 'etat', 'carte'].forEach(function (k) {
-  zones[k] = h('section', { id: k, hidden: k !== 'depot' });
+['depot', 'etat', 'carte', 'vols', 'plus'].forEach(function (k) {
+  zones[k] = h('section', { id: 'z-' + k, class: 'zone', hidden: k !== 'depot' });
   app.appendChild(zones[k]);
 });
+
+/* ---------- Petits composants ---------- */
+
+/** Un seul choix possible : boutons accolés. Chaque option peut avoir une explication, affichée quand elle est choisie. */
+function segments(nom, titre, options, get, set) {
+  var aide = h('p', { class: 'seg-aide' });
+  var boite = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': titre, id: 'f-' + nom });
+  function dessiner() {
+    boite.textContent = '';
+    options.forEach(function (o) {
+      var a = {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': get() === o.v ? 'true' : 'false',
+        'data-v': String(o.v)
+      };
+      a.onclick = function () {
+        if (get() === o.v) return;
+        set(o.v);
+        dessiner();
+      };
+      boite.appendChild(h('button', a, o.l));
+      if (get() === o.v) aide.textContent = o.aide || '';
+    });
+    aide.hidden = !aide.textContent;
+  }
+  dessiner();
+  return h('div', { class: 'f' }, titre ? h('p', { class: 'f-l' }, titre) : null, boite, aide);
+}
+
+/** Plusieurs choix possibles : une case à cocher par ligne. */
+function coche(nom, valeur, ens, contenu, change) {
+  var i = h('input', { type: 'checkbox', 'data-v': String(valeur), 'data-nom': nom });
+  i.checked = ens.has(valeur);
+  i.addEventListener('change', function () {
+    if (i.checked) ens.add(valeur);
+    else ens.delete(valeur);
+    change();
+  });
+  return h('label', { class: 'coche' }, i, contenu);
+}
+
+function heure(t) {
+  return new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+}
+function jour(t) {
+  return new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+}
+function pl(n, mot) {
+  return n + ' ' + mot + (n > 1 ? 's' : '');
+}
+function duree(s) {
+  s = Math.round(s);
+  return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + String(s % 60).padStart(2, '0') + ' s' : '');
+}
+var minutes = (s) => (s < 60 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min');
 
 /* ---------- Dépôt des fichiers ---------- */
 
 function depot() {
-  var choisir = h('input', { type: 'file', id: 'fichiers', multiple: true, accept: '.srt,.csv', class: 'offscreen' });
+  var choisir = h('input', { type: 'file', id: 'fichiers', multiple: true, class: 'offscreen' });
   var dossier = h('input', { type: 'file', id: 'dossier', webkitdirectory: true, class: 'offscreen' });
   [choisir, dossier].forEach(function (i) {
     i.addEventListener('change', function () {
@@ -50,21 +120,31 @@ function depot() {
   var boite = h(
     'div',
     { class: 'depot' },
-    h('h2', null, "Fichiers de l'intervention"),
+    h('h2', null, 'Quelles zones as-tu regardées ?'),
     h(
       'p',
       null,
-      'Dépose ici le dossier des rushs et les logs CSV d’Airdata ou d’Open DroneLog, tous vols confondus. Seuls les SRT et les CSV sont lus, les vidéos sont ignorées.'
+      'Choisis les fichiers SRT enregistrés par le drone, à côté des vidéos. Tous les vols de l’intervention ensemble.'
     ),
     h(
       'div',
       { class: 'row' },
-      h('button', { type: 'button', class: 'btn', onclick: () => dossier.click() }, 'Choisir un dossier'),
-      h('button', { type: 'button', class: 'btn sec', onclick: () => choisir.click() }, 'Choisir des fichiers')
+      h('button', { type: 'button', class: 'btn', onclick: () => choisir.click() }, 'Choisir les fichiers'),
+      h(
+        'button',
+        { type: 'button', class: 'btn sec', id: 'btnDossier', onclick: () => dossier.click() },
+        'Choisir un dossier'
+      )
     ),
     choisir,
     dossier,
-    h('p', { class: 'hint' }, "Les fichiers restent sur cet appareil. Seule la zone de la carte est demandée à l'IGN.")
+    h(
+      'p',
+      { class: 'hint' },
+      "Les vidéos ne sont pas lues. Les fichiers restent sur cet appareil : seule la zone de la carte est demandée à l'IGN."
+    ),
+    h('p', { class: 'hint' }, 'En complément, si tu les as : les logs de vol en CSV (Airdata ou Open DroneLog).'),
+    h('div', { id: 'recu', role: 'status' })
   );
   boite.addEventListener('dragover', function (e) {
     e.preventDefault();
@@ -100,6 +180,7 @@ async function parcourir(entree) {
 async function recevoir(liste) {
   var utiles = liste.filter((f) => /\.(srt|csv|txt)$/i.test(f.name));
   if (!utiles.length) return toast('Aucun fichier SRT ou CSV ici.');
+  $('recu').textContent = 'Lecture de ' + pl(utiles.length, 'fichier') + '...';
   fichiers.refus = [];
   for (var f of utiles) {
     try {
@@ -117,27 +198,25 @@ async function recevoir(liste) {
     }
   }
   vols = C.constituerVols(fichiers.srts, fichiers.logs);
-  if (!fichiers.srts.some((s) => s.suffixe === 'S') && fichiers.srts.length) reglage.source = 'enregistre';
-  else reglage.source = 'ecran';
-  res = null;
+  vols.forEach(function (v) {
+    var p = C.recherche(v);
+    v.auto = p;
+    v.phase = { debut: p.debut, fin: p.fin };
+    v.trajet = C.trajet(v);
+  });
+  num = new Set(vols.map((v) => v.numero));
+  var s = fichiers.srts.some((x) => x.suffixe === 'S');
+  reglage.source = s || !fichiers.srts.length ? 'ecran' : 'enregistre';
   essai += 1;
-  zones.etat.hidden = zones.carte.hidden = true;
-  lister();
+  arreter();
+  res = null;
+  zones.etat.hidden = zones.carte.hidden = zones.vols.hidden = zones.plus.hidden = true;
+  recapituler();
 }
 
-function heure(t) {
-  return new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-}
-function jour(t) {
-  return new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
-}
-function pl(n, mot) {
-  return n + ' ' + mot + (n > 1 ? 's' : '');
-}
-
-function lister() {
-  zones.liste.textContent = '';
-  zones.liste.hidden = false;
+function recapituler() {
+  var r = $('recu');
+  r.textContent = '';
   var avis = fichiers.refus.slice();
   vols.forEach(function (v) {
     var e = C.ecartHorloge(v);
@@ -150,100 +229,44 @@ function lister() {
           " m en moyenne. L'heure de la radiocommande est peut-être fausse."
       );
   });
-  zones.liste.appendChild(
-    h(
-      'div',
-      { class: 'block' },
-      h(
-        'h2',
-        { class: 'sec-t' },
-        vols.length ? pl(vols.length, 'vol') + ', le ' + jour(vols[0].debut) : 'Aucun vol lisible'
-      ),
-      h(
-        'ul',
-        { class: 'vols', id: 'vols' },
-        vols.map(function (v) {
-          var s = v.srts.filter((x) => x.suffixe === 'S').length;
-          return h(
-            'li',
-            null,
-            h('strong', null, 'Vol ' + v.numero),
-            ', ' + heure(v.debut) + ' à ' + heure(v.fin) + ' ',
-            h(
-              'small',
-              null,
-              (v.log ? 'log de vol, ' : 'sans log de vol, ') +
-                pl(v.srts.length, 'SRT').replace('SRTs', 'SRT') +
-                (v.srts.length && !s ? ", sans flux Screen : l'écran affiché n'est pas connu" : '')
-            )
-          );
-        })
-      ),
-      avis.map((a) => h('p', { class: 'avis' }, a))
-    )
-  );
-  if (vols.length) reglages();
-}
-
-/* ---------- Réglages et calcul ---------- */
-
-function reglages() {
-  zones.reglages.hidden = false;
-  zones.reglages.textContent = '';
-  var srts = fichiers.srts;
-  var ecran = srts.some((s) => s.suffixe === 'S') || fichiers.logs.length > 0;
-  var enreg = srts.some((s) => s.suffixe !== 'S');
-  zones.reglages.appendChild(
-    h(
-      'div',
-      { class: 'block' },
-      h(
-        'div',
-        { class: 'reglages' },
-        ecran && enreg
-          ? choice(
-              'source',
-              'Ce que montre la carte',
-              [
-                { v: 'ecran', l: "Affiché à l'écran" },
-                { v: 'enregistre', l: 'Enregistré par les caméras' }
-              ],
-              () => reglage.source,
-              (v) => (reglage.source = v)
-            )
-          : null,
-        choice(
-          'pixels',
-          'Ne compter que si un animal de 50 cm fait',
-          [
-            { v: 1, l: 'au moins 1 pixel' },
-            { v: 4, l: 'au moins 4 pixels' },
-            { v: 0, l: 'peu importe (3 km)' }
-          ],
-          () => reglage.pixels,
-          (v) => (reglage.pixels = v)
-        )
-      ),
+  if (vols.length) {
+    r.appendChild(
       h(
         'p',
-        null,
-        h('button', { type: 'button', class: 'btn big', id: 'calculer', onclick: calculer }, 'Calculer la carte')
+        { class: 'recu' },
+        h('strong', null, pl(vols.length, 'vol') + ' le ' + jour(vols[0].debut)),
+        ' : ' + vols.map((v) => heure(v.debut) + ' à ' + heure(v.fin)).join(', ')
       )
-    )
-  );
+    );
+    r.appendChild(
+      h('button', { type: 'button', class: 'btn big wide', id: 'calculer', onclick: () => calculer() }, 'Voir la carte')
+    );
+  } else r.appendChild(h('p', { class: 'recu' }, 'Aucun vol lisible dans ces fichiers.'));
+  avis.forEach((a) => r.appendChild(h('p', { class: 'avis' }, a)));
 }
 
-function avancer(texte, part) {
+/* ---------- Calcul ---------- */
+
+function avancer(texte, part, erreur) {
   zones.etat.hidden = false;
-  zones.etat.textContent = '';
-  zones.etat.appendChild(
-    h(
-      'div',
-      { class: 'block', role: 'status' },
-      h('p', { class: 'msg' }, texte),
-      part === undefined ? null : h('progress', { class: 'jauge', max: '1', value: String(part) })
-    )
-  );
+  var m = zones.etat.querySelector('.msg');
+  if (!m) {
+    zones.etat.appendChild(
+      h(
+        'div',
+        { class: 'block', role: 'status' },
+        h('p', { class: 'msg' }),
+        h('progress', { class: 'jauge', max: '1' })
+      )
+    );
+    m = zones.etat.querySelector('.msg');
+  }
+  m.textContent = texte;
+  m.classList.toggle('err', !!erreur);
+  var j = zones.etat.querySelector('progress');
+  j.hidden = !!erreur;
+  if (part === undefined) j.removeAttribute('value');
+  else j.value = part;
 }
 
 function cadre(points, marge) {
@@ -254,520 +277,844 @@ function cadre(points, marge) {
   return [b[0] - marge, b[1] - marge, b[2] + marge, b[3] + marge];
 }
 
+function phaseDe(v) {
+  return reglage.phase === 'recherche' ? v.phase : { debut: v.debut, fin: v.fin };
+}
+function retenus(liste) {
+  var p = {};
+  vols.forEach((v) => (p[v.numero] = phaseDe(v)));
+  return liste.filter((r) => r.t >= p[r.vol].debut && r.t <= p[r.vol].fin);
+}
+
+/** Calcul complet : relief de toute la zone que les vols ont pu voir, puis cumul de la phase choisie. */
 async function calculer() {
   var no = (essai += 1);
   var pixels = reglage.pixels;
-  var source = reglage.source;
-  zones.carte.hidden = true;
   try {
     avancer('Lecture des orientations de caméra...');
-    var liste = C.regards(vols, source).filter((r) => r.dt > 0);
-    if (!liste.length)
-      throw new Error("Aucun regard à montrer avec ce réglage : essaie l'autre choix de « Ce que montre la carte ».");
+    var liste = C.regards(vols, reglage.source).filter((r) => r.dt > 0);
+    if (!liste.length) throw new Error('Aucune image à montrer avec ce réglage.');
     var p = ign.plan(liste[0].lat, liste[0].lon);
-    var pts = liste
-      .map((r) => p.repere(r.lat, r.lon))
-      .concat(vols.filter((v) => v.deco).map((v) => p.repere(v.deco.lat, v.deco.lon)));
+    var decos = vols.filter((v) => v.deco).map((v) => p.repere(v.deco.lat, v.deco.lon));
+    var pts = liste.map((r) => p.repere(r.lat, r.lon)).concat(decos);
     var loin = liste.reduce((m, r) => Math.max(m, C.portee(C.optique(r.cam, r.f), pixels)), 100);
 
     // Premier passage grossier sur toute la zone possible : il donne l'emprise réellement vue, relue ensuite en détail
     avancer("Relief de la zone (LiDAR de l'IGN)...");
     var g1 = await ign.relief(p, cadre(pts, loin), 8, 500);
-    var pl1 = C.placer(g1, p.repere, vols, liste);
+    if (no !== essai) return;
     var saut = Math.max(1, Math.floor(liste.length / 400));
-    var c1 = await C.cumuler(
-      g1,
-      pl1.filter((x, i) => i % saut === 0),
-      pixels,
-      (f) => (avancer('Repérage de la zone vue...', f), no === essai)
-    );
+    var pl1 = C.placer(g1, p.repere, vols, liste).filter((x, i) => i % saut === 0);
+    var c1 = await C.cumuler(g1, pl1, pixels, () => no === essai);
     if (!c1 || no !== essai) return;
     var vus = [];
     c1.couches.forEach(function (c) {
       for (var i = 0; i < c.temps.length; i++)
-        if (c.temps[i] > 0) vus.push({ x: g1.x0 + (i % g1.w) * g1.pas, y: g1.y1 - Math.floor(i / g1.w) * g1.pas });
+        if (c.temps[i]) vus.push({ x: g1.x0 + (i % g1.w) * g1.pas, y: g1.y1 - Math.floor(i / g1.w) * g1.pas });
     });
     avancer("Relief détaillé (LiDAR de l'IGN)...");
-    var g = await ign.relief(p, cadre(vus.concat(pts), 6 * g1.pas), 2, 1400);
-    var places = C.placer(g, p.repere, vols, liste);
-    var cumul = await C.cumuler(
-      g,
-      places,
-      pixels,
-      (f) => (avancer('Projection de la caméra sur le relief...', f), no === essai)
-    );
-    if (!cumul || no !== essai) return;
-    res = { p: p, g: g, places: places, cumul: cumul, pixels: pixels, source: source, vols: vols };
-    res.camsPresentes = C.CAMERAS.filter((c) => cumul.couches.some((x) => x.cam === c.v));
-    res.cams = new Set(res.camsPresentes.map((c) => c.v));
-    res.num = new Set(vols.map((v) => v.numero));
-    zones.etat.hidden = true;
-    montrer();
-  } catch (e) {
+    var g = await ign.relief(p, cadre(vus.concat(pts), 6 * g1.pas), 1, 1600);
     if (no !== essai) return;
-    avancer(e.message);
-    zones.etat.querySelector('.msg').classList.add('err');
+    var r = { p: p, g: g, places: C.placer(g, p.repere, vols, liste), pixels: pixels, source: reglage.source };
+    r.camsPresentes = C.CAMERAS.filter((c) => liste.some((x) => x.cam === c.v));
+    if (!(await cumul(r, no))) return;
+    montrer(r);
+  } catch (e) {
+    if (no === essai) avancer(e.message, 0, true);
   }
+}
+
+/** Cumul des regards de la phase choisie sur un relief déjà chargé. */
+async function cumul(r, no) {
+  r.actifs = retenusPlaces(r.places);
+  var c = await parallele(r.g, r.actifs, r.pixels, function (f) {
+    if (no === essai) avancer('Projection de la caméra sur le relief...', f);
+  });
+  if (no !== essai) return false;
+  r.cumul = c;
+  zones.etat.hidden = true;
+  return true;
+}
+function retenusPlaces(places) {
+  var ok = new Set(retenus(places.map((p) => p.r)));
+  return places.filter((p) => ok.has(p.r));
+}
+
+/** Après un changement de phase : même relief, nouveau cumul. */
+var retard = 0;
+function recumuler() {
+  clearTimeout(retard);
+  retard = setTimeout(async function () {
+    if (!res) return;
+    var no = (essai += 1);
+    try {
+      if (!(await cumul(res, no))) return;
+      tracer();
+      composer();
+      if (point) detail(point.x, point.y);
+    } catch (e) {
+      if (no === essai) avancer(e.message, 0, true);
+    }
+  }, 350);
 }
 
 /* ---------- Carte ---------- */
 
-function bascule(nom, titre, options, ens) {
-  return h(
-    'div',
-    { class: 'f' },
-    h('p', { class: 'f-l' }, titre),
+function montrer(r) {
+  var avant = scene && scene.etat();
+  if (scene) scene.detruire();
+  res = r;
+  point = null;
+  zones.depot.querySelector('.depot').classList.add('replie');
+  zones.carte.textContent = '';
+  zones.carte.hidden = zones.vols.hidden = zones.plus.hidden = false;
+  var toile = h('canvas', {
+    id: 'toile',
+    tabindex: '0',
+    'aria-label':
+      'Carte des zones regardées. Flèches pour se déplacer, plus et moins pour zoomer, Entrée pour interroger le centre.'
+  });
+  var bouton = (id, titre, texte, f) =>
+    h('button', { type: 'button', id: id, class: 'rond', 'aria-label': titre, title: titre, onclick: f }, texte);
+  var b3 = bouton('btn3d', 'Changer de vue', '', function () {
+    reglage.relief = !reglage.relief;
+    scene.relief(reglage.relief);
+    nommer();
+  });
+  function nommer() {
+    b3.textContent = reglage.relief ? '2D' : '3D';
+    b3.setAttribute('aria-label', reglage.relief ? 'Voir de dessus' : 'Voir en 3D');
+    b3.title = b3.getAttribute('aria-label');
+    $('gestes').textContent = reglage.relief
+      ? 'Un doigt : déplacer. Deux doigts : zoomer, tourner, incliner. À la souris : clic droit pour tourner. Touche un point pour savoir quand tu l’as regardé.'
+      : 'Un doigt : déplacer. Deux doigts : zoomer. Touche un point pour savoir quand tu l’as regardé.';
+  }
+  var intensite = h('input', {
+    type: 'range',
+    id: 'intensite',
+    min: '0',
+    max: '90',
+    step: '5',
+    value: String(reglage.intensite)
+  });
+  intensite.addEventListener('input', function () {
+    reglage.intensite = Number(intensite.value);
+    scene.intensite(reglage.intensite / 100);
+  });
+  zones.carte.appendChild(
     h(
       'div',
-      { class: 'chips small', role: 'group', 'aria-label': titre, id: 'f-' + nom },
-      options.map(function (o) {
-        var b = h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', 'data-v': String(o.v) }, o.l);
-        b.addEventListener('click', function () {
-          if (ens.has(o.v)) ens.delete(o.v);
-          else ens.add(o.v);
-          b.setAttribute('aria-pressed', ens.has(o.v) ? 'true' : 'false');
-          composer();
-        });
-        return b;
-      })
+      { class: 'vue' },
+      toile,
+      h('div', { id: 'reperes' }),
+      h(
+        'div',
+        { class: 'outils' },
+        b3,
+        bouton('btnPlus', 'Agrandir', '+', () => scene.zoomer(1.6)),
+        bouton('btnMoins', 'Réduire', '-', () => scene.zoomer(1 / 1.6)),
+        bouton('btnNord', 'Nord en haut', 'N', () => scene.nord())
+      ),
+      h('div', { class: 'bas' }, h('ul', { class: 'legende', id: 'legende' }), h('span', { class: 'source' }, '© IGN'))
     )
   );
-}
-
-function montrer() {
-  zones.carte.hidden = false;
-  zones.carte.textContent = '';
-  var toile = h('canvas', { id: 'toile', tabindex: '0', role: 'img', 'aria-label': 'Carte des zones regardées' });
-  var avis = [];
-  if (vols.some((v) => !v.cale))
-    avis.push(
-      "Décollage inconnu pour certains vols : l'altitude vient du drone seul et peut décaler les zones de plusieurs dizaines de mètres. Ajoute le log du vol pour la caler."
-    );
-  if (res.source === 'enregistre')
-    avis.push("Cette carte montre ce que les caméras ont filmé, pas forcément ce que tu regardais à l'écran.");
-  if (res.cams.has('inconnue'))
-    avis.push(
-      '« Caméra inconnue » : pas de SRT du flux Screen (fichier _S) pour ces moments. La zone est estimée avec le champ de la thermique.'
-    );
+  zones.carte.appendChild(h('p', { class: 'hint gestes', id: 'gestes' }));
+  zones.carte.appendChild(h('div', { id: 'detail', 'aria-live': 'polite' }));
   zones.carte.appendChild(
     h(
       'div',
       { class: 'q' },
-      avis.map((a) => h('p', { class: 'avis' }, a)),
-      h(
-        'div',
-        { class: 'reglages' },
-        bascule('cams', 'Caméras', res.camsPresentes, res.cams),
-        res.vols.length > 1
-          ? bascule(
-              'vols',
-              'Vols',
-              res.vols.map((v) => ({ v: v.numero, l: 'Vol ' + v.numero })),
-              res.num
-            )
-          : null,
-        choice(
-          'teinte',
-          'Couleur',
-          [
-            { v: 'temps', l: 'Temps passé' },
-            { v: 'zoom', l: 'Zoom maximal' },
-            { v: 'camera', l: 'Caméra principale' }
-          ],
-          () => reglage.teinte,
-          (v) => ((reglage.teinte = v), composer())
-        ),
-        choice(
-          'fond',
-          'Fond',
-          ign.FONDS.map((f) => ({ v: f.v, l: f.l })),
-          () => reglage.fond,
-          (v) => ((reglage.fond = v), charger())
-        )
+      segments(
+        'teinte',
+        'Que montrent les couleurs ?',
+        [
+          { v: 'temps', l: 'Durée', aide: 'Combien de temps chaque zone a été regardée.' },
+          { v: 'camera', l: 'Caméra', aide: 'La caméra qui a regardé chaque zone le plus longtemps.' },
+          {
+            v: 'zoom',
+            l: 'Zoom',
+            aide: 'Le plus fort grossissement utilisé sur chaque zone. Zones vues au zoom seulement.'
+          }
+        ],
+        () => reglage.teinte,
+        (v) => ((reglage.teinte = v), composer())
       ),
       h(
         'div',
-        { class: 'vue' },
-        toile,
-        h(
-          'div',
-          { class: 'zooms' },
-          h('button', { type: 'button', class: 'btn', 'aria-label': 'Agrandir', onclick: () => zoomer(1.6) }, '+'),
-          h('button', { type: 'button', class: 'btn', 'aria-label': 'Réduire', onclick: () => zoomer(1 / 1.6) }, '-')
-        ),
-        h('span', { class: 'source' }, '© IGN - ' + Math.round(res.g.lidar * 100) + ' % de relief LiDAR HD')
+        { class: 'f' },
+        h('p', { class: 'f-l' }, 'Caméras à afficher'),
+        h('div', { id: 'cams', class: 'coches' })
       ),
-      h('ul', { class: 'legende', id: 'legende' }),
-      h(
-        'p',
-        { class: 'hint' },
-        "Une zone colorée est passée à l'image, elle n'est pas écartée pour autant : en forêt, la caméra a pu ne voir que la cime des arbres. Sans couleur : pas regardé, hors de portée ou caché par le relief. Touche un point pour savoir quand il a été vu."
-      ),
-      h('div', { id: 'detail', 'aria-live': 'polite' }),
-      h('div', { class: 'tw' }, h('table', { class: 'bilan', id: 'bilan' })),
-      h(
-        'div',
-        { class: 'row' },
-        h('button', { type: 'button', class: 'btn sec', id: 'image', onclick: enregistrer }, "Enregistrer l'image")
-      )
+      h('div', { class: 'f' }, h('label', { class: 'f-l', for: 'intensite' }, 'Intensité des couleurs'), intensite)
     )
   );
-  // Cadrage de départ : tout ce qui a été vu
-  var b = [res.g.x0, res.g.y1 - res.g.h * res.g.pas, res.g.x0 + res.g.w * res.g.pas, res.g.y1];
-  vue = { toile: toile, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, ech: 1, fond: null, calque: null, point: null };
-  dimensionner();
-  vue.ech = Math.max((b[2] - b[0]) / toile.width, (b[3] - b[1]) / toile.height);
-  gestes(toile);
+  try {
+    scene = creerScene(toile, res.g, { vue: nette, dessin: placerReperes, clic: detail });
+  } catch (e) {
+    scene = null;
+  }
+  if (!scene) {
+    zones.carte.textContent = '';
+    zones.carte.appendChild(
+      h(
+        'p',
+        { class: 'avis' },
+        'Ce navigateur ne sait pas afficher la carte (WebGL 2 absent). Essaie avec Chrome à jour.'
+      )
+    );
+    return;
+  }
+  nommer();
+  scene.dimensionner();
+  scene.etat({ plat: !reglage.relief });
+  scene.intensite(reglage.intensite / 100);
+  tracer();
   composer();
-  charger();
-}
-
-function dimensionner() {
-  var r = vue.toile.getBoundingClientRect();
-  var d = Math.min(2, window.devicePixelRatio || 1);
-  vue.toile.width = Math.max(1, Math.round(r.width * d));
-  vue.toile.height = Math.max(1, Math.round(r.height * d));
-  vue.d = d;
+  if (avant) scene.etat(avant);
+  else scene.cadrer(emprise());
+  fondEntier();
+  dessinerVols();
+  options();
+  $('toile').scrollIntoView({ block: 'center' });
 }
 window.addEventListener('resize', function () {
-  if (!vue || zones.carte.hidden) return;
-  dimensionner();
-  charger();
+  if (scene && !zones.carte.hidden) {
+    scene.dimensionner();
+    nette();
+  }
 });
 
-function classe(liste, v) {
-  for (var i = 0; i < liste.length; i++) if (v < liste[i].max) return liste[i].c;
-  return liste[liste.length - 1].c;
+/** Cadrage de départ : là où l'essentiel du temps a été passé. Un coup d'oeil au loin ne doit pas tout rapetisser. */
+function emprise() {
+  var g = res.g;
+  var col = new Float64Array(g.w);
+  var lig = new Float64Array(g.h);
+  res.cumul.couches.forEach(function (c) {
+    for (var j = 0; j < g.h; j += 2)
+      for (var i = 0; i < g.w; i += 2) {
+        var t = c.temps[j * g.w + i];
+        col[i] += t;
+        lig[j] += t;
+      }
+  });
+  function bornes(l) {
+    var tot = l.reduce((a, b) => a + b, 0);
+    if (!tot) return [0, l.length];
+    var s = 0;
+    var a = -1;
+    for (var i = 0; i < l.length; i++) {
+      s += l[i];
+      if (a < 0 && s > 0.04 * tot) a = i;
+      if (s > 0.96 * tot) return [a, i];
+    }
+    return [a, l.length];
+  }
+  var x = bornes(col);
+  var y = bornes(lig);
+  return [g.x0 + x[0] * g.pas, g.y1 - y[1] * g.pas, g.x0 + x[1] * g.pas, g.y1 - y[0] * g.pas];
 }
 
-/** Refait le calque coloré pour les caméras et les vols cochés. */
+/** Photo de toute la zone, en fond ; la partie regardée de près est ensuite rechargée en pleine résolution. */
+function fondEntier() {
+  var g = res.g;
+  var r = res;
+  var f = reglage.fond;
+  scene.detail(null, null);
+  derniere = null;
+  var l = g.w * g.pas;
+  var hh = g.h * g.pas;
+  ign.image(f, res.p, [g.x0, g.y1 - hh, g.x0 + l, g.y1], Math.max(l, hh) / 1500).then(
+    function (r2) {
+      if (r !== res || f !== reglage.fond) return;
+      scene.fond(r2.img, r2.b);
+      $('toile').dataset.fond = f;
+      nette();
+    },
+    (err) => toast(err.message)
+  );
+}
+var demande = null;
+var derniere = null;
+function nette() {
+  if (!scene || !res || !$('toile').dataset.fond) return;
+  var b = scene.zoneNette();
+  var l = b[2] - b[0];
+  var hh = b[3] - b[1];
+  if (!(l > 5 && hh > 5)) return;
+  // Vue presque inchangée : la photo déjà chargée suffit
+  if (derniere && derniere.every((v, i) => Math.abs(v - b[i]) < 0.04 * Math.max(l, hh))) return;
+  if (demande) demande.abort();
+  var a = (demande = new AbortController());
+  var t = $('toile');
+  // Un point de photo par pixel d'écran, dans la limite de ce que l'IGN publie (20 cm)
+  var s = scene;
+  ign.image(reglage.fond, res.p, b, Math.max(l / t.width, hh / t.height), a.signal).then(
+    function (r) {
+      if (a.signal.aborted || s !== scene) return;
+      derniere = b;
+      s.detail(r.img, r.b);
+      t.dataset.net = String(Number(t.dataset.net || 0) + 1);
+    },
+    function (err) {
+      if (err.name !== 'AbortError') toast(err.message);
+    }
+  );
+}
+
+/** Refait la couche colorée pour les caméras et les vols cochés. */
 function composer() {
   var g = res.g;
   var n = g.w * g.h;
-  var actives = res.cumul.couches.filter((c) => res.cams.has(c.cam) && res.num.has(c.vol));
-  var total = new Float32Array(n);
-  var parCam = {};
-  actives.forEach(function (c) {
-    var t = parCam[c.cam] || (parCam[c.cam] = new Float32Array(n));
-    for (var i = 0; i < n; i++) {
-      t[i] += c.temps[i];
-      total[i] += c.temps[i];
-    }
-  });
-  var cams = Object.keys(parCam);
-  var gros = new Float32Array(n);
-  if (res.cams.has('zoom'))
-    res.cumul.grossissement.forEach(function (z) {
-      if (res.num.has(z.vol)) for (var i = 0; i < n; i++) if (z.max[i] > gros[i]) gros[i] = z.max[i];
+  var actives = res.cumul.couches.filter((c) => cams.has(c.cam) && num.has(c.vol));
+  var px = new Uint8Array(n * 4);
+  var classes = classesAffichees();
+  var parCamera = reglage.teinte === 'camera';
+  var i;
+  if (parCamera) {
+    var ordre = C.CAMERAS.map((c) => c.v);
+    var tot = ordre.map((v) => {
+      var l = actives.filter((c) => c.cam === v);
+      if (!l.length) return null;
+      var t = new Float32Array(n);
+      l.forEach((c) => {
+        for (var q = 0; q < n; q++) t[q] += c.temps[q];
+      });
+      return t;
     });
-  var img = new ImageData(g.w, g.h);
-  for (var i = 0; i < n; i++) {
-    var c = null;
-    if (reglage.teinte === 'zoom') c = gros[i] > 0 ? classe(ZOOMS, gros[i]) : null;
-    else if (total[i] > 0) {
-      if (reglage.teinte === 'temps') c = classe(DUREES, total[i]);
-      else {
-        var m = cams[0];
-        for (var k = 1; k < cams.length; k++) if (parCam[cams[k]][i] > parCam[m][i]) m = cams[k];
-        c = COULEURS[m];
-      }
+    for (i = 0; i < n; i++) {
+      var m = 0;
+      var qui = -1;
+      for (var k = 0; k < 4; k++)
+        if (tot[k] && tot[k][i] > m) {
+          m = tot[k][i];
+          qui = k;
+        }
+      if (qui >= 0) px[4 * i + qui] = 255;
     }
-    if (c) {
-      img.data[4 * i] = c[0];
-      img.data[4 * i + 1] = c[1];
-      img.data[4 * i + 2] = c[2];
-      img.data[4 * i + 3] = OPACITE;
-    }
-  }
-  vue.calque = vue.calque || document.createElement('canvas');
-  vue.calque.width = g.w;
-  vue.calque.height = g.h;
-  vue.calque.getContext('2d').putImageData(img, 0, 0);
-  legende();
-  bilan(parCam, total);
-  dessiner();
-}
-
-function legende() {
-  $('legende').textContent = '';
-  classesAffichees().forEach(function (x) {
-    var i = h('i');
-    i.style.background = 'rgb(' + x.c.join(',') + ')';
-    $('legende').appendChild(h('li', null, i, x.l));
-  });
-}
-
-function duree(s) {
-  s = Math.round(s);
-  return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + String(s % 60).padStart(2, '0') + ' s' : '');
-}
-function surface(t) {
-  var n = 0;
-  for (var i = 0; i < t.length; i++) if (t[i] > 0) n += 1;
-  return ((n * res.g.pas * res.g.pas) / 10000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' ha';
-}
-function bilan(parCam, total) {
-  var t = $('bilan');
-  t.textContent = '';
-  var ligne = (a, b, c) => h('tr', null, h('th', { scope: 'row' }, a), h('td', null, b), h('td', null, c));
-  var temps = (cam) =>
-    res.places.reduce(
-      (s, p) => s + ((cam ? p.r.cam === cam : res.cams.has(p.r.cam)) && res.num.has(p.r.vol) ? p.r.dt : 0),
-      0
-    );
-  t.appendChild(
-    h(
-      'tr',
+    scene.zones(
+      px,
+      ordre.map((v) => COULEURS[v]),
       null,
-      h('th', { scope: 'col' }, 'Caméra'),
-      h('th', { scope: 'col' }, 'Durée'),
-      h('th', { scope: 'col' }, 'Surface vue (à plat)')
-    )
-  );
-  res.camsPresentes.forEach(function (c) {
-    if (parCam[c.v]) t.appendChild(ligne(c.l, duree(temps(c.v)), surface(parCam[c.v])));
-  });
-  if (Object.keys(parCam).length > 1)
-    t.appendChild(ligne('Ensemble', res.source === 'ecran' ? duree(temps()) : '-', surface(total)));
-}
-
-function versEcran(x, y) {
-  return [vue.toile.width / 2 + (x - vue.x) / vue.ech, vue.toile.height / 2 - (y - vue.y) / vue.ech];
-}
-function versSol(px, py) {
-  return { x: vue.x + (px - vue.toile.width / 2) * vue.ech, y: vue.y - (py - vue.toile.height / 2) * vue.ech };
-}
-
-function dessiner() {
-  var c = vue.toile.getContext('2d');
-  var g = res.g;
-  c.clearRect(0, 0, vue.toile.width, vue.toile.height);
-  function poser(img, b) {
-    var a = versEcran(b[0], b[3]);
-    var z = versEcran(b[2], b[1]);
-    c.drawImage(img, a[0], a[1], z[0] - a[0], z[1] - a[1]);
-  }
-  if (vue.fond) poser(vue.fond.img, vue.fond.b);
-  c.imageSmoothingEnabled = false;
-  poser(vue.calque, [g.x0, g.y1 - g.h * g.pas, g.x0 + g.w * g.pas, g.y1]);
-  c.imageSmoothingEnabled = true;
-  // Trajectoire du drone, liseré noir sous un trait blanc pour rester lisible sur tous les fonds
-  [
-    ['#111111', 4],
-    ['#FFFFFF', 2]
-  ].forEach(function (s) {
-    c.strokeStyle = s[0];
-    c.lineWidth = s[1] * vue.d;
-    c.lineJoin = 'round';
-    c.beginPath();
-    var avant = null;
-    trace().forEach(function (p) {
-      var e = versEcran(p.x, p.y);
-      if (avant && avant.vol === p.vol && p.t - avant.t < 120000) c.lineTo(e[0], e[1]);
-      else c.moveTo(e[0], e[1]);
-      avant = p;
-    });
-    c.stroke();
-  });
-  if (vue.point) {
-    var e = versEcran(vue.point.x, vue.point.y);
-    c.lineWidth = 3 * vue.d;
-    c.strokeStyle = '#111111';
-    c.beginPath();
-    c.arc(e[0], e[1], 9 * vue.d, 0, 7);
-    c.stroke();
-    c.lineWidth = 1.5 * vue.d;
-    c.strokeStyle = '#FFFFFF';
-    c.stroke();
-  }
-}
-function trace() {
-  if (!res.trace)
-    res.trace = res.places.map((p) => ({ x: p.x, y: p.y, t: p.r.t, vol: p.r.vol })).sort((a, b) => a.t - b.t);
-  return res.trace.filter((p) => res.num.has(p.vol));
-}
-
-/** Fond de carte de la vue affichée, demandé une fois le geste terminé. */
-var attente = 0;
-var demande = null;
-function charger() {
-  dessiner();
-  clearTimeout(attente);
-  attente = setTimeout(function () {
-    if (demande) demande.abort();
-    var a = (demande = new AbortController());
-    var t = vue.toile;
-    var b = [
-      vue.x - (t.width / 2) * vue.ech,
-      vue.y - (t.height / 2) * vue.ech,
-      vue.x + (t.width / 2) * vue.ech,
-      vue.y + (t.height / 2) * vue.ech
-    ];
-    ign.image(reglage.fond, res.p, b, t.width, t.height, a.signal).then(
-      function (img) {
-        if (a.signal.aborted) return;
-        vue.fond = { img: img, b: b };
-        t.dataset.fond = reglage.fond;
-        dessiner();
-      },
-      function (e) {
-        if (e.name !== 'AbortError') toast(e.message);
-      }
+      true
     );
-  }, 250);
-}
-
-function zoomer(f, px, py) {
-  var t = vue.toile;
-  if (px === undefined) {
-    px = t.width / 2;
-    py = t.height / 2;
+  } else {
+    var val = new Float32Array(n);
+    if (reglage.teinte === 'temps')
+      actives.forEach(function (c) {
+        for (var q = 0; q < n; q++) val[q] += c.temps[q] / 100;
+      });
+    else if (cams.has('zoom'))
+      res.cumul.grossissement.forEach(function (z) {
+        if (num.has(z.vol)) for (var q = 0; q < n; q++) if (z.max[q] > val[q]) val[q] = z.max[q];
+      });
+    for (i = 0; i < n; i++)
+      if (val[i] > 0) {
+        px[4 * i] = Math.round(255 * coder(val[i]));
+        px[4 * i + 1] = 255;
+      }
+    scene.zones(
+      px,
+      classes.map((c) => c.c),
+      classes.slice(0, -1).map((c) => coder(c.max)),
+      false
+    );
   }
-  var s = versSol(px, py);
-  vue.ech = Math.min(20, Math.max(0.1, vue.ech / f));
-  var n = versSol(px, py);
-  vue.x += s.x - n.x;
-  vue.y += s.y - n.y;
-  charger();
-}
-
-function gestes(t) {
-  var doigts = new Map();
-  var bouge = false;
-  function pos(e) {
-    var r = t.getBoundingClientRect();
-    return [(e.clientX - r.left) * vue.d, (e.clientY - r.top) * vue.d];
-  }
-  t.addEventListener('pointerdown', function (e) {
-    t.setPointerCapture(e.pointerId);
-    doigts.set(e.pointerId, pos(e));
-    if (doigts.size === 1) bouge = false;
+  var l = $('legende');
+  l.textContent = '';
+  classes.forEach(function (x) {
+    var c = h('i');
+    c.style.background = rgb(x.c);
+    l.appendChild(h('li', null, c, x.l));
   });
-  t.addEventListener('pointermove', function (e) {
-    var a = doigts.get(e.pointerId);
-    if (!a) return;
-    var b = pos(e);
-    if (doigts.size === 1) {
-      if (!bouge && Math.hypot(b[0] - a[0], b[1] - a[1]) < 6 * vue.d) return;
-      vue.x -= (b[0] - a[0]) * vue.ech;
-      vue.y += (b[1] - a[1]) * vue.ech;
-    } else {
-      var autre = [...doigts].find((x) => x[0] !== e.pointerId)[1];
-      var avant = Math.hypot(a[0] - autre[0], a[1] - autre[1]);
-      if (avant > 0) zoomer(Math.hypot(b[0] - autre[0], b[1] - autre[1]) / avant, autre[0], autre[1]);
+  cocherCameras();
+  chiffres();
+}
+function classesAffichees() {
+  if (reglage.teinte === 'temps') return DUREES;
+  if (reglage.teinte === 'zoom') return ZOOMS;
+  return res.camsPresentes.filter((c) => cams.has(c.v)).map((c) => ({ l: c.l, c: COULEURS[c.v] }));
+}
+
+function temps(cam) {
+  return res.actifs.reduce((s, p) => s + (p.r.cam === cam && num.has(p.r.vol) ? p.r.dt : 0), 0);
+}
+function cocherCameras() {
+  var z = $('cams');
+  z.textContent = '';
+  res.camsPresentes.forEach(function (c) {
+    var i = h('i', { class: 'pastille' });
+    i.style.background = rgb(COULEURS[c.v]);
+    z.appendChild(
+      coche(
+        'cam',
+        c.v,
+        cams,
+        h('span', null, i, h('strong', null, c.l), h('small', null, minutes(temps(c.v)))),
+        composer
+      )
+    );
+  });
+}
+
+/** Trajectoires : trait plein pendant la phase retenue, léger pendant l'aller et le retour. */
+function tracer() {
+  var pts = [];
+  vols.forEach(function (v) {
+    if (!num.has(v.numero)) return;
+    var ph = phaseDe(v);
+    // Même calage d'altitude que les regards
+    var liste = v.trajet
+      .filter((m, i) => i % 3 === 0)
+      .map((m) => ({ vol: v.numero, cam: 'large', f: 24, lat: m.lat, lon: m.lon, haut: m.haut, abs: m.abs, t: m.t }));
+    var avant = -Infinity;
+    C.placer(res.g, res.p.repere, vols, liste).forEach(function (p) {
+      pts.push({ x: p.x, y: p.y, z: p.z, coupe: p.r.t - avant > 60000, phase: p.r.t >= ph.debut && p.r.t <= ph.fin });
+      avant = p.r.t;
+    });
+  });
+  scene.trajectoire(pts);
+}
+
+/** Repères posés sur la carte : décollages connus et point touché. */
+function placerReperes() {
+  var z = $('reperes');
+  if (!z || !scene) return;
+  var l = vols
+    .filter((v) => num.has(v.numero) && v.deco)
+    .map((v) => Object.assign(res.p.repere(v.deco.lat, v.deco.lon), { t: 'Décollage' }))
+    // Un seul repère quand les vols partent du même endroit
+    .filter((a, i, tous) => !tous.slice(0, i).some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 30));
+  if (point) l.push({ x: point.x, y: point.y, t: '' });
+  while (z.children.length > l.length) z.removeChild(z.lastChild);
+  while (z.children.length < l.length) z.appendChild(h('span'));
+  var t = $('toile');
+  l.forEach(function (r, i) {
+    var e = z.children[i];
+    var p = scene.projeter(r.x, r.y, scene.altitude(r.x, r.y));
+    e.className = r.t ? 'repere' : 'repere cible';
+    e.textContent = r.t;
+    e.hidden = !p;
+    if (p) {
+      e.style.left = (100 * p[0]) / t.width + '%';
+      e.style.top = (100 * p[1]) / t.height + '%';
     }
-    bouge = true;
-    doigts.set(e.pointerId, b);
-    charger();
-  });
-  t.addEventListener('pointerup', function (e) {
-    var p = doigts.get(e.pointerId);
-    doigts.delete(e.pointerId);
-    if (p && !bouge && !doigts.size) detail(versSol(p[0], p[1]));
-  });
-  t.addEventListener('pointercancel', (e) => doigts.delete(e.pointerId));
-  t.addEventListener(
-    'wheel',
-    function (e) {
-      e.preventDefault();
-      var p = pos(e);
-      zoomer(Math.exp(-e.deltaY / 400), p[0], p[1]);
-    },
-    { passive: false }
-  );
-  t.addEventListener('keydown', function (e) {
-    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    if (d) {
-      vue.x += d[0] * 80 * vue.ech;
-      vue.y += d[1] * 80 * vue.ech;
-      charger();
-    } else if (e.key === '+') zoomer(1.6);
-    else if (e.key === '-') zoomer(1 / 1.6);
-    else if (e.key === 'Enter') detail({ x: vue.x, y: vue.y });
-    else return;
-    e.preventDefault();
   });
 }
 
 /** Quand ce point a-t-il été vu, et où le revoir dans les rushs. */
-function detail(s) {
-  vue.point = s;
-  dessiner();
-  var ll = res.p.inverse(s.x, s.y);
+function detail(x, y) {
+  point = { x: x, y: y };
+  scene.dessiner();
+  var ll = res.p.inverse(x, y);
   var l = C.passages(
     res.g,
-    res.places.filter((p) => res.cams.has(p.r.cam) && res.num.has(p.r.vol)),
-    s.x,
-    s.y,
+    res.actifs.filter((p) => cams.has(p.r.cam) && num.has(p.r.vol)),
+    x,
+    y,
     res.pixels
   );
   var d = $('detail');
   d.textContent = '';
-  d.appendChild(h('h3', { class: 'sec-t' }, ll.lat.toFixed(5) + ', ' + ll.lon.toFixed(5)));
-  if (!l.length) {
-    d.appendChild(h('p', null, 'Pas vu avec les caméras et les vols cochés.'));
-    return;
-  }
-  var total = l.reduce((a, x) => a + x.duree, 0);
+  var total = l.reduce((a, q) => a + q.duree, 0);
   d.appendChild(
     h(
-      'p',
-      null,
-      'Vu ' +
-        duree(Math.max(1, total)) +
-        ' en ' +
-        pl(l.length, 'passage') +
-        (l.length > 8 ? ', les 8 plus longs :' : ' :')
-    )
-  );
-  d.appendChild(
-    h(
-      'ul',
-      { class: 'passages' },
-      l.slice(0, 8).map(function (x) {
-        var nom = C.CAMERAS.find((c) => c.v === x.cam).l;
-        var v = Math.floor(x.video || 0);
-        return h(
-          'li',
+      'div',
+      { class: 'block fiche-point' },
+      h(
+        'div',
+        { class: 'tete' },
+        h(
+          'strong',
           null,
-          h('strong', null, nom + (x.cam === 'zoom' ? ' x' + Math.round(x.zoom) : '')),
-          ', vol ' +
-            x.vol +
-            ' à ' +
-            heure(x.t) +
-            ', ' +
-            duree(Math.max(1, x.duree)) +
-            ', à ' +
-            Math.round(x.distance) +
-            ' m. ',
-          x.fichier
-            ? 'À revoir : ' +
-                x.fichier.replace(/\.srt$/i, '.MP4') +
-                ' à ' +
-                Math.floor(v / 60) +
-                ':' +
-                String(v % 60).padStart(2, '0')
-            : 'Rush inconnu, faute de SRT.'
-        );
-      })
+          l.length ? 'Regardé ' + duree(Math.max(1, total)) + ', en ' + l.length + ' fois' : 'Pas regardé'
+        ),
+        h('button', { type: 'button', class: 'rond petit', 'aria-label': 'Fermer', onclick: fermer }, '×')
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        'Point ' +
+          ll.lat.toFixed(5) +
+          ', ' +
+          ll.lon.toFixed(5) +
+          ', altitude ' +
+          Math.round(scene.altitude(x, y)) +
+          ' m'
+      ),
+      l.length
+        ? h(
+            'ul',
+            { class: 'passages' },
+            l.slice(0, 5).map(function (q) {
+              var i = h('i', { class: 'pastille' });
+              i.style.background = rgb(COULEURS[q.cam]);
+              var v = Math.floor(q.video || 0);
+              return h(
+                'li',
+                null,
+                i,
+                h(
+                  'strong',
+                  null,
+                  C.CAMERAS.find((c) => c.v === q.cam).l + (q.cam === 'zoom' ? ' x' + Math.round(q.zoom) : '')
+                ),
+                ' ' +
+                  duree(Math.max(1, q.duree)) +
+                  ', à ' +
+                  heure(q.t) +
+                  ' (vol ' +
+                  q.vol +
+                  '), à ' +
+                  Math.round(q.distance) +
+                  ' m',
+                h('br'),
+                q.fichier
+                  ? 'Vidéo ' +
+                      q.fichier.replace(/\.srt$/i, '.MP4') +
+                      ', à ' +
+                      Math.floor(v / 60) +
+                      ':' +
+                      String(v % 60).padStart(2, '0')
+                  : 'Vidéo inconnue, faute de SRT'
+              );
+            }),
+            l.length > 5 ? h('li', null, 'et ' + (l.length - 5) + ' autres passages plus courts') : null
+          )
+        : h('p', null, 'Hors du champ, trop loin ou caché par le relief, avec les caméras et les vols cochés.')
     )
   );
 }
+function fermer() {
+  point = null;
+  $('detail').textContent = '';
+  scene.dessiner();
+}
 
-function classesAffichees() {
-  if (reglage.teinte === 'temps') return DUREES;
-  if (reglage.teinte === 'zoom') return ZOOMS;
-  return res.camsPresentes.filter((c) => res.cams.has(c.v)).map((c) => ({ l: c.l, c: COULEURS[c.v] }));
+/* ---------- Vols et phases ---------- */
+
+var NS = 'http://www.w3.org/2000/svg';
+function svg(nom, attrs) {
+  var e = document.createElementNS(NS, nom);
+  Object.keys(attrs).forEach((k) => e.setAttribute(k, attrs[k]));
+  return e;
+}
+
+/** Frise d'un vol : hauteur du drone, caméra affichée, et deux curseurs pour borner la recherche. */
+function frise(v) {
+  var T = (v.fin - v.debut) / 1000;
+  var L = 600;
+  var X = (t) => ((t - v.debut) / 1000 / T) * L;
+  var hmax = v.trajet.reduce((m, p) => Math.max(m, p.haut), 30);
+  var s = svg('svg', { viewBox: '0 0 ' + L + ' 74', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  var pas = Math.max(1, Math.floor(v.trajet.length / 300));
+  var d = 'M' + X(v.trajet[0].t).toFixed(1) + ' 60';
+  var der = 0;
+  v.trajet.forEach(function (p, i) {
+    if (i % pas) return;
+    der = X(p.t);
+    d += 'L' + der.toFixed(1) + ' ' + (60 - (Math.max(0, p.haut) / hmax) * 54).toFixed(1);
+  });
+  s.appendChild(svg('path', { d: d + 'L' + der.toFixed(1) + ' 60Z', class: 'profil' }));
+  var avant = null;
+  C.regards([v], reglage.source).forEach(function (r) {
+    var a = X(r.t);
+    var b = X(r.t + r.dt * 1000);
+    if (avant && avant.cam === r.cam && a - avant.b < 1.5) {
+      avant.b = b;
+      avant.e.setAttribute('width', Math.max(0.8, b - avant.a).toFixed(1));
+      return;
+    }
+    avant = {
+      cam: r.cam,
+      a: a,
+      b: b,
+      e: svg('rect', {
+        x: a.toFixed(1),
+        y: 63,
+        height: 11,
+        width: Math.max(0.8, b - a).toFixed(1),
+        fill: rgb(COULEURS[r.cam])
+      })
+    };
+    s.appendChild(avant.e);
+  });
+  var g = svg('rect', { x: 0, y: 0, height: 74, width: 0, class: 'ecarte' });
+  var dr = svg('rect', { x: 0, y: 0, height: 74, width: 0, class: 'ecarte' });
+  s.appendChild(g);
+  s.appendChild(dr);
+  var curseur = (nom, val) =>
+    h('input', {
+      type: 'range',
+      min: '0',
+      max: String(Math.ceil(T)),
+      step: '1',
+      value: String(Math.round((val - v.debut) / 1000)),
+      'aria-label': nom + ', vol ' + v.numero,
+      class: 'borne'
+    });
+  var c1 = curseur('Début de la recherche', v.phase.debut);
+  var c2 = curseur('Fin de la recherche', v.phase.fin);
+  var texte = h('p', { class: 'hint phase' });
+  var auto = h('button', { type: 'button', class: 'lien' }, 'Revenir au réglage automatique');
+  function maj() {
+    g.setAttribute('width', X(v.phase.debut));
+    dr.setAttribute('x', X(v.phase.fin));
+    dr.setAttribute('width', Math.max(0, L - X(v.phase.fin)));
+    texte.textContent =
+      'Recherche de ' +
+      heure(v.phase.debut) +
+      ' à ' +
+      heure(v.phase.fin) +
+      ' (' +
+      minutes((v.phase.fin - v.phase.debut) / 1000) +
+      '). Mis de côté : ' +
+      minutes((v.phase.debut - v.debut) / 1000) +
+      " à l'aller, " +
+      minutes((v.fin - v.phase.fin) / 1000) +
+      ' au retour.';
+    auto.hidden = v.phase.debut === v.auto.debut && v.phase.fin === v.auto.fin;
+  }
+  c1.addEventListener('input', function () {
+    if (Number(c1.value) > Number(c2.value) - 10) c1.value = String(Number(c2.value) - 10);
+    v.phase = { debut: v.debut + Number(c1.value) * 1000, fin: v.phase.fin };
+    maj();
+  });
+  c2.addEventListener('input', function () {
+    if (Number(c2.value) < Number(c1.value) + 10) c2.value = String(Number(c1.value) + 10);
+    v.phase = { debut: v.phase.debut, fin: Math.min(v.fin, v.debut + Number(c2.value) * 1000) };
+    maj();
+  });
+  c1.addEventListener('change', recumuler);
+  c2.addEventListener('change', recumuler);
+  auto.addEventListener('click', function () {
+    v.phase = { debut: v.auto.debut, fin: v.auto.fin };
+    c1.value = String(Math.round((v.phase.debut - v.debut) / 1000));
+    c2.value = String(Math.round((v.phase.fin - v.debut) / 1000));
+    maj();
+    recumuler();
+  });
+  maj();
+  return h('div', { class: 'frise' }, h('div', { class: 'frise-g' }, s, c1, c2), texte, auto);
+}
+
+function dessinerVols() {
+  var z = zones.vols;
+  z.textContent = '';
+  var liste = h('div', { class: 'liste-vols', id: 'vols' });
+  function remplir() {
+    liste.textContent = '';
+    vols.forEach(function (v) {
+      liste.appendChild(
+        h(
+          'div',
+          { class: 'vol' },
+          coche(
+            'vol',
+            v.numero,
+            num,
+            h(
+              'span',
+              null,
+              h('strong', null, 'Vol ' + v.numero),
+              h('small', null, heure(v.debut) + ' à ' + heure(v.fin))
+            ),
+            function () {
+              tracer();
+              composer();
+            }
+          ),
+          reglage.phase === 'recherche' ? frise(v) : null
+        )
+      );
+    });
+  }
+  z.appendChild(
+    h(
+      'div',
+      { class: 'q' },
+      segments(
+        'phase',
+        'Quelle partie des vols compter ?',
+        [
+          {
+            v: 'recherche',
+            l: 'Recherche seule',
+            aide: "Le décollage, l'aller, le retour et l'atterrissage sont mis de côté. Ils sont repérés automatiquement : déplace les curseurs jaunes si le découpage est faux. La courbe montre la hauteur du drone, la bande dessous la caméra utilisée."
+          },
+          { v: 'tout', l: 'Vol entier', aide: "Du début à la fin de l'enregistrement." }
+        ],
+        () => reglage.phase,
+        function (v) {
+          reglage.phase = v;
+          remplir();
+          recumuler();
+        }
+      ),
+      liste
+    )
+  );
+  remplir();
+}
+
+/* ---------- Autres réglages ---------- */
+
+function options() {
+  var z = zones.plus;
+  z.textContent = '';
+  var ecran = fichiers.srts.some((s) => s.suffixe === 'S') || fichiers.logs.length > 0;
+  var enreg = fichiers.srts.some((s) => s.suffixe !== 'S');
+  var avis = [];
+  if (vols.some((v) => v.calage === 'aucun'))
+    avis.push(
+      "L'enregistrement a commencé et fini en vol : la hauteur du drone est moins sûre et les zones peuvent être décalées de quelques dizaines de mètres. Le log de vol en CSV corrige ça."
+    );
+  if (res.camsPresentes.some((c) => c.v === 'inconnue'))
+    avis.push(
+      '« Caméra inconnue » : pas de SRT du flux Screen (fichier _S) pour ces moments. La zone est estimée avec le champ de la thermique.'
+    );
+  z.appendChild(
+    h(
+      'div',
+      { class: 'q' },
+      avis.map((a) => h('p', { class: 'avis' }, a)),
+      segments(
+        'fond',
+        'Fond de carte',
+        ign.FONDS.map((f) => ({ v: f.v, l: f.l })),
+        () => reglage.fond,
+        (v) => ((reglage.fond = v), fondEntier())
+      ),
+      h(
+        'details',
+        { class: 'fold', id: 'avance' },
+        h('summary', null, 'Réglages avancés'),
+        h(
+          'div',
+          { class: 'fold-b' },
+          segments(
+            'pixels',
+            "Jusqu'à quelle distance une zone compte comme regardée ?",
+            [
+              {
+                v: 1,
+                l: 'Normale',
+                aide: "Tant qu'un chien (50 cm) fait au moins 1 pixel à l'image : 370 m en thermique, 1 300 m au grand angle, 3 km au zoom."
+              },
+              {
+                v: 4,
+                l: 'Proche',
+                aide: "Seulement si un chien (50 cm) est bien visible, au moins 4 pixels à l'image : 90 m en thermique, 330 m au grand angle, 1 700 m au zoom x5."
+              },
+              {
+                v: 0,
+                l: 'Sans limite',
+                aide: "Tout ce qui est à l'image, jusqu'à 3 km, même trop loin pour y repérer un animal."
+              }
+            ],
+            () => reglage.pixels,
+            (v) => ((reglage.pixels = v), calculer())
+          ),
+          ecran && enreg
+            ? segments(
+                'source',
+                'Quelles images compter ?',
+                [
+                  { v: 'ecran', l: 'Ce que je regardais', aide: "La caméra affichée sur l'écran de la radiocommande." },
+                  {
+                    v: 'enregistre',
+                    l: 'Tout ce qui a été filmé',
+                    aide: 'Toutes les caméras enregistraient en même temps : celles que tu ne regardais pas comptent aussi.'
+                  }
+                ],
+                () => reglage.source,
+                (v) => ((reglage.source = v), calculer())
+              )
+            : null
+        )
+      ),
+      h(
+        'details',
+        { class: 'fold' },
+        h('summary', null, 'Durées et surfaces'),
+        h('div', { class: 'fold-b tw' }, h('table', { class: 'bilan', id: 'bilan' }))
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        "Une zone colorée est passée à l'image, elle n'est pas écartée pour autant : en forêt, la caméra a pu ne voir que la cime des arbres."
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { type: 'button', class: 'btn sec', id: 'image', onclick: enregistrer }, "Enregistrer l'image"),
+        h('button', { type: 'button', class: 'btn sec', id: 'autres', onclick: rouvrir }, 'Autres fichiers')
+      )
+    )
+  );
+  chiffres();
+}
+function rouvrir() {
+  zones.depot.querySelector('.depot').classList.remove('replie');
+  fichiers = { srts: [], logs: [], refus: [] };
+  $('recu').textContent = '';
+  zones.depot.scrollIntoView();
+}
+
+function chiffres() {
+  var t = $('bilan');
+  if (!t) return;
+  t.textContent = '';
+  var g = res.g;
+  t.appendChild(
+    h(
+      'tr',
+      null,
+      ['Caméra', 'Durée', 'Surface vue (à plat)'].map((x) => h('th', { scope: 'col' }, x))
+    )
+  );
+  function ligne(nom, s, garde) {
+    var vu = new Uint8Array(g.w * g.h);
+    res.cumul.couches.forEach(function (c) {
+      if (num.has(c.vol) && garde(c.cam)) for (var i = 0; i < vu.length; i++) if (c.temps[i]) vu[i] = 1;
+    });
+    var ha = (vu.reduce((a, b) => a + b, 0) * g.pas * g.pas) / 10000;
+    t.appendChild(
+      h(
+        'tr',
+        null,
+        h('th', { scope: 'row' }, nom),
+        h('td', null, s),
+        h('td', null, ha.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' ha')
+      )
+    );
+  }
+  var on = res.camsPresentes.filter((c) => cams.has(c.v));
+  on.forEach((c) => ligne(c.l, duree(temps(c.v)), (x) => x === c.v));
+  if (on.length > 1)
+    ligne('Ensemble', res.source === 'ecran' ? duree(on.reduce((a, c) => a + temps(c.v), 0)) : '-', (x) => cams.has(x));
 }
 
 /** Image de la vue affichée, avec sa légende et la source des cartes : elle doit se lire hors de l'appli. */
 function enregistrer() {
-  var t = vue.toile;
-  var u = Math.max(12, t.width / 75); // taille du texte
+  var t = $('toile');
+  scene.dessiner(); // la toile 3D n'est lisible que juste après un dessin
+  var u = Math.max(12, t.width / 60); // taille du texte
   var img = document.createElement('canvas');
   img.width = t.width;
-  img.height = t.height + Math.round(u * 5);
+  var lignes = [[]];
   var c = img.getContext('2d');
+  c.font = '500 ' + u + 'px Montserrat, sans-serif';
+  var x = u;
+  classesAffichees().forEach(function (k) {
+    var l = u * 3.2 + c.measureText(k.l).width;
+    if (x + l > img.width - u) {
+      lignes.push([]);
+      x = u;
+    }
+    lignes[lignes.length - 1].push({ x: x, k: k });
+    x += l;
+  });
+  img.height = t.height + Math.round(u * (4.6 + 1.8 * lignes.length));
   c.fillStyle = '#FFFFFF';
   c.fillRect(0, 0, img.width, img.height);
   c.drawImage(t, 0, 0);
@@ -777,25 +1124,31 @@ function enregistrer() {
     'Zones regardées par le drone, ' +
       jour(vols[0].debut) +
       ', ' +
-      pl(res.num.size, 'vol') +
-      ' (' +
-      [...res.cams].map((v) => C.CAMERAS.find((x) => x.v === v).l.toLowerCase()).join(', ') +
-      ')',
+      pl(num.size, 'vol') +
+      (reglage.phase === 'recherche' ? ', recherche seule' : ''),
     u,
     t.height + u * 1.7
   );
   c.font = '500 ' + u + 'px Montserrat, sans-serif';
-  var x = u;
-  classesAffichees().forEach(function (k) {
-    c.fillStyle = 'rgb(' + k.c.join(',') + ')';
-    c.fillRect(x, t.height + u * 2.7, u * 1.6, u);
-    c.strokeStyle = '#444C58';
-    c.strokeRect(x, t.height + u * 2.7, u * 1.6, u);
-    c.fillStyle = '#111111';
-    c.fillText(k.l, x + u * 2, t.height + u * 3.6);
-    x += u * 3.2 + c.measureText(k.l).width;
+  c.fillText(
+    res.camsPresentes
+      .filter((k) => cams.has(k.v))
+      .map((k) => k.l)
+      .join(', ') + '. © IGN',
+    u,
+    t.height + u * 3.2
+  );
+  lignes.forEach(function (l, i) {
+    var y = t.height + u * (4.2 + 1.8 * i);
+    l.forEach(function (e) {
+      c.fillStyle = rgb(e.k.c);
+      c.fillRect(e.x, y, u * 1.6, u);
+      c.strokeStyle = '#444C58';
+      c.strokeRect(e.x, y, u * 1.6, u);
+      c.fillStyle = '#111111';
+      c.fillText(e.k.l, e.x + u * 2, y + u * 0.9);
+    });
   });
-  c.fillText('© IGN', img.width - u - c.measureText('© IGN').width, t.height + u * 3.6);
   img.toBlob(function (b) {
     var url = URL.createObjectURL(b);
     var a = h('a', {

@@ -2,19 +2,36 @@
  * fonds de carte. Seule l'emprise de la zone est transmise : ni les fichiers, ni la trajectoire, ni l'intervention. */
 
 var WMS = 'https://data.geopf.fr/wms-r/wms';
+var WMTS = 'https://data.geopf.fr/wmts';
 var R = 6378137;
 var RAD = Math.PI / 180;
 var LIDAR = 'IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93';
 var RGE = 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES';
 
 export var FONDS = [
-  { v: 'ortho', l: 'Photo aérienne', couche: 'HR.ORTHOIMAGERY.ORTHOPHOTOS', format: 'image/jpeg' },
-  { v: 'plan', l: 'Plan IGN', couche: 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', format: 'image/png' },
+  {
+    v: 'ortho',
+    l: 'Photo aérienne',
+    couche: 'HR.ORTHOIMAGERY.ORTHOPHOTOS',
+    format: 'image/jpeg',
+    jeu: 'PM_6_19',
+    max: 19
+  },
+  {
+    v: 'plan',
+    l: 'Plan IGN',
+    couche: 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2',
+    format: 'image/png',
+    jeu: 'PM_0_19',
+    max: 19
+  },
   {
     v: 'relief',
     l: 'Relief LiDAR',
     couche: 'IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW',
-    format: 'image/png'
+    format: 'image/png',
+    jeu: 'PM_0_18',
+    max: 18
   }
 ];
 
@@ -35,6 +52,10 @@ export function plan(lat0, lon0) {
         lat: (2 * Math.atan(Math.exp((y / k + Y0) / R)) - Math.PI / 2) / RAD,
         lon: (x / k + X0) / R / RAD
       };
+    },
+    // Position d'un point de la projection du service dans le plan local
+    depuis: function (X, Y) {
+      return { x: (X - X0) * k, y: (Y - Y0) * k };
     },
     // Emprise [xmin, ymin, xmax, ymax] du plan local, dans la projection du service
     emprise: function (b) {
@@ -103,9 +124,68 @@ export async function relief(p, b, pasMin, casesMax) {
   return { w: w, h: h, pas: pas, x0: e[0], y1: e[3], z: a.z, zmin: zmin, lidar: 1 - a.vides / a.z.length };
 }
 
-/** Image d'un fond de carte pour une emprise du plan local. */
-export async function image(fond, p, b, w, h, signal) {
+var MONDE = Math.PI * R; // demi-largeur de la projection
+var TUILES_MAX = 90;
+
+/** Fond de carte d'une emprise du plan local, assemblé avec les tuiles toutes prêtes de l'IGN (plus rapides que les
+ * images à la demande). finesse : mètres par pixel souhaités. Rend { img, b } ; b, emprise exacte des tuiles, dépasse
+ * un peu celle demandée. */
+export async function image(fond, p, b, finesse, signal) {
   var f = FONDS.find((x) => x.v === fond);
-  var r = await appel(adresse(f.couche, f.format, p.emprise(b), w, h), signal);
-  return createImageBitmap(await r.blob());
+  var e = p.emprise(b);
+  var echelle = (e[2] - e[0]) / (b[2] - b[0]);
+  var z = Math.min(f.max, Math.ceil(Math.log2((2 * MONDE) / 256 / (finesse * echelle)) - 0.2));
+  var c;
+  for (; ; z--) {
+    var t = (2 * MONDE) / Math.pow(2, z);
+    c = {
+      o: Math.floor((e[0] + MONDE) / t),
+      e: Math.floor((e[2] + MONDE) / t),
+      n: Math.floor((MONDE - e[3]) / t),
+      s: Math.floor((MONDE - e[1]) / t),
+      t: t
+    };
+    c.w = c.e - c.o + 1;
+    c.h = c.s - c.n + 1;
+    if (z <= 7 || (c.w * c.h <= TUILES_MAX && Math.max(c.w, c.h) <= 16)) break;
+  }
+  var toile = document.createElement('canvas');
+  toile.width = c.w * 256;
+  toile.height = c.h * 256;
+  var d = toile.getContext('2d', { alpha: false });
+  d.fillStyle = '#59616B';
+  d.fillRect(0, 0, toile.width, toile.height);
+  var taches = [];
+  var ratees = 0;
+  for (var j = 0; j < c.h; j++) for (var i = 0; i < c.w; i++) taches.push(tuile(i, j));
+  async function tuile(i, j) {
+    try {
+      var r = await appel(
+        WMTS +
+          '?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&LAYER=' +
+          f.couche +
+          '&FORMAT=' +
+          f.format +
+          '&TILEMATRIXSET=' +
+          f.jeu +
+          '&TILEMATRIX=' +
+          z +
+          '&TILEROW=' +
+          (c.n + j) +
+          '&TILECOL=' +
+          (c.o + i),
+        signal
+      );
+      d.drawImage(await createImageBitmap(await r.blob()), i * 256, j * 256);
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      ratees += 1; // tuile absente (bord de couverture) : la case reste grise
+    }
+  }
+  await Promise.all(taches);
+  if (ratees === taches.length)
+    throw new Error("Les cartes de l'IGN ne répondent pas : vérifie la connexion, puis réessaie.");
+  var no = p.depuis(c.o * c.t - MONDE, MONDE - c.n * c.t);
+  var se = p.depuis((c.e + 1) * c.t - MONDE, MONDE - (c.s + 1) * c.t);
+  return { img: toile, b: [no.x, se.y, se.x, no.y] };
 }

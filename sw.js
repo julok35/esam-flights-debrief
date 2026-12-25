@@ -1,6 +1,6 @@
 /* Service worker Debrief drone ESAM : toute l'appli en cache à l'installation, servie depuis le cache (le terrain est
  * souvent sans réseau). Nouvelle version de l'appli : nouveau nom de cache, l'ancien est supprimé. */
-var V = 'esam-debrief-v1.7.1';
+var V = 'esam-debrief-v1.8.0';
 var SHELL = [
   './',
   'index.html',
@@ -15,6 +15,7 @@ var SHELL = [
   'icon-maskable-192.png',
   'icon-maskable-512.png',
   'js/app.js',
+  'js/calcul.js',
   'js/carte.js',
   'js/cloud.js',
   'js/coherence.js',
@@ -30,6 +31,7 @@ var SHELL = [
   'js/model.js',
   'js/stats.js',
   'js/store.js',
+  'js/scene.js',
   'js/sync.js',
   'js/tableau.js',
   'js/tendances.js',
