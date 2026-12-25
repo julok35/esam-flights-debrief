@@ -49,6 +49,7 @@ Site statique sans build, servi tel quel (GitHub Pages), sur le modèle de `julo
 | `scripts/battement.js`, `.github/workflows/battement-supabase.yml` | Requêtes planifiées (4 passages par jour) qui évitent la mise en pause du projet Supabase ([docs/SUPABASE.md](docs/SUPABASE.md)) |
 | `carte.html`, `carte.css`, `js/carte.js` | Carte de couverture : page séparée, avec sa propre règle de sécurité (accès à l'IGN) |
 | `js/couverture.js` | Carte de couverture, calculs : lecture des SRT et des CSV, phases de vol, optique, projection sur le relief |
+| `js/cartes.js` | Cartes enregistrées sur l'appareil, lien avec les debriefs, trajectoires compactées |
 | `js/calcul.js` | Carte de couverture : calcul réparti sur plusieurs fils d'exécution |
 | `js/scene.js` | Carte de couverture : vue 3D et vue de dessus (WebGL 2) |
 | `js/ign.js` | Relief et fonds de carte de l'IGN |

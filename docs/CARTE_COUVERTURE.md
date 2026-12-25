@@ -12,6 +12,10 @@ Page `carte.html` : ce que la caméra du drone a regardé pendant une interventi
 
 Les vidéos ne sont pas lues. Les logs DJI d'origine (`.txt`) sont chiffrés : exporter les vols en CSV depuis Open DroneLog (export groupé des vols filtrés, dans un ZIP à décompresser) ou depuis Airdata.
 
+## Enregistrement et debrief
+
+Une carte est enregistrée sur l'appareil dès sa première ouverture, avec les bornes de recherche corrigées par le pilote. Elle se relie à un debrief depuis la carte ou depuis la fiche. Des fichiers d'une intervention déjà enregistrée (mêmes heures de vol) complètent sa carte. Une fois connecté, elle est synchronisée avec les autres membres : voir [SUPABASE.md](SUPABASE.md).
+
 ## Phases de vol
 
 L'aller finit dès que le drone ralentit en l'air (moins de 3 m/s en moyenne sur 10 s) ou revient vers le décollage ; le retour est trouvé de la même façon, en partant de la fin. C'est une estimation : les bornes se déplacent sur la frise de chaque vol. Si presque rien ne reste entre l'aller et le retour, le vol est gardé en entier.

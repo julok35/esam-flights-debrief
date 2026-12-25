@@ -2,24 +2,27 @@
  * sur l'appareil comme en ligne. Une suppression est gardée comme « pierre tombale » (date de suppression) jusqu'à ce
  * qu'elle soit transmise ; une fiche modifiée après sa suppression sur un autre appareil est conservée. */
 
+// Comparaison d'instants, pas de textes : la base écrit « +00:00 » là où l'appli écrit « Z »
 function later(a, b) {
-  return String(a || '') > String(b || '');
+  return (Date.parse(a) || 0) > (Date.parse(b) || 0);
 }
 
 /**
  * local : fiches de l'appareil ; tombes : { debrief_id: date de suppression } ; distant : [{ debrief_id, maj, supprime }].
  * Résultat : envoyer (fiches), supprimerEnLigne ([{ debrief_id, maj }]), recuperer (identifiants), supprimerIci
- * (identifiants), oublierTombes (identifiants).
+ * (identifiants), oublierTombes (identifiants). cle : nom de l'identifiant (debrief_id pour les fiches, carte_id pour
+ * les cartes de couverture).
  */
-export function planSync(local, tombes, distant) {
+export function planSync(local, tombes, distant, cle) {
+  var k = cle || 'debrief_id';
   var L = {};
   local.forEach(function (f) {
-    L[f.debrief_id] = f;
+    L[f[k]] = f;
   });
   var T = tombes || {};
   var R = {};
   distant.forEach(function (r) {
-    R[r.debrief_id] = r;
+    R[r[k]] = r;
   });
   var p = { envoyer: [], supprimerEnLigne: [], recuperer: [], supprimerIci: [], oublierTombes: [] };
   var ids = {};
@@ -47,7 +50,7 @@ export function planSync(local, tombes, distant) {
         if (later(r.maj, t)) {
           p.recuperer.push(id);
           p.oublierTombes.push(id);
-        } else p.supprimerEnLigne.push({ debrief_id: id, maj: t });
+        } else p.supprimerEnLigne.push({ [k]: id, maj: t });
       } else p.recuperer.push(id);
       return;
     }

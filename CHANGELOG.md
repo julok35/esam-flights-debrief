@@ -2,6 +2,15 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.9.0 - 2026-12-25
+
+Cahier des charges v0.8, questionnaire inchangé (2.2). **Script SQL à exécuter une fois** : `supabase/migrations/20261225170000_cartes.sql` (voir `docs/SUPABASE.md`).
+
+- Cartes de couverture enregistrées sur l'appareil : liste « Mes cartes », nom, bornes de recherche gardées, réouverture sans redonner les fichiers. Des fichiers d'une intervention déjà enregistrée complètent sa carte au lieu d'en créer une autre.
+- Lien entre carte et debrief, dans les deux sens : choix du debrief sous la carte (celui du même jour en premier), bouton « Carte » sur l'accueil, et dans la fiche consultée : voir la carte, relier celle du même jour ou en ajouter une.
+- Cartes synchronisées avec Supabase, comme les fiches (table `cartes`). Seules partent la trajectoire, l'orientation des caméras, la focale, l'heure et le nom des fichiers, compactés (environ 70 Ko pour 20 minutes et quatre caméras). Elles ne redescendent qu'à l'ouverture d'une carte. Si la table manque, les fiches se synchronisent quand même.
+- Correction : à date égale, chaque fiche repartait vers la base à chaque synchronisation (la base écrit « +00:00 », l'appli « Z »).
+
 ## 1.8.0 - 2026-12-25
 
 Carte de couverture revue après un premier essai sur trois vols réels. Cahier des charges v0.7, questionnaire inchangé (2.2).

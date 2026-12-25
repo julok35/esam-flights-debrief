@@ -1,6 +1,6 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.7
+version: 0.8
 date_maj: 2026-12-25
 statut: Brouillon
 responsable: Julien de Feydeau
@@ -71,7 +71,7 @@ Les réponses servent quatre usages, par ordre de priorité :
 
 - ~~Pas de serveur, pas de compte, pas de synchronisation en ligne entre appareils.~~ Levé en v0.2 : synchronisation facultative par Supabase, l'appli restant entièrement utilisable sans compte.
 - Pas de ressaisie des données Pat'rouille (requérant, animal, chronologie, issue) ni Airdata (vols, durées, trajectoires, batteries par vol, alertes). Seule exception : la durée totale de vol de F12, estimée de mémoire par le pilote, qui sert uniquement à dimensionner les cartes SD et le boîtier de sauvegarde ; les durées exactes restent celles d'Airdata (section 9).
-- Pas de calcul dans l'appli à partir des logs Airdata : ce post-traitement est fait par Claude, hors appli (section 9). Seule exception, depuis la v0.6 : la carte de couverture (section 6.12), page séparée qui ne lit ni ne modifie aucune fiche.
+- Pas de calcul dans l'appli à partir des logs Airdata : ce post-traitement est fait par Claude, hors appli (section 9). Seule exception, depuis la v0.6 : la carte de couverture (section 6.12), page séparée qui ne modifie aucune fiche.
 - Pas de nom de personne : uniquement des rôles.
 
 ## 4. Contraintes techniques
@@ -375,7 +375,10 @@ Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre 
 - **Affichage** : carte en 3D sur le relief, ou vue de dessus (v0.7) ; image nette à tous les niveaux de zoom. Couleur selon la durée, la caméra ou le zoom ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; intensité des couleurs réglable ; durée et surface vue par caméra ; image à enregistrer.
 - **Menus (v0.7)** : la carte d'abord, puis une question par réglage, en langage courant et avec son explication ; les réglages techniques sont repliés.
 - **Détail d'un point** : passages de la caméra, avec le rush et l'instant où les revoir.
-- **Confidentialité** : les fichiers restent sur l'appareil. Seule l'emprise de la carte est demandée à l'IGN, et seulement une fois le calcul lancé. La page a sa propre règle de sécurité ; le reste de l'appli n'a pas accès à l'IGN.
+- **Enregistrement (v0.8)** : la carte est gardée sur l'appareil et se rouvre sans redonner les fichiers, avec les bornes de recherche corrigées par le pilote.
+- **Lien avec le debrief (v0.8)** : une carte se relie à un debrief, et s'ouvre depuis la fiche ; le debrief du même jour est proposé en premier. Une carte peut rester sans debrief.
+- **Synchronisation (v0.8)** : une fois l'utilisateur connecté, les cartes sont partagées avec tous les membres, comme les fiches.
+- **Confidentialité** : ni les vidéos ni les fichiers d'origine ne quittent l'appareil. Partent vers la base partagée, seulement si l'utilisateur est connecté : la trajectoire, l'orientation et la focale des caméras, l'heure et le nom des fichiers. Partent vers l'IGN : les emprises de carte. La page a sa propre règle de sécurité ; le reste de l'appli n'a pas accès à l'IGN.
 - **Hors ligne** : la page s'ouvre sans réseau, mais le calcul demande une connexion.
 - **Avertissement affiché** : une zone colorée est passée à l'image, elle n'est pas pour autant écartée ; en forêt, la caméra a pu ne voir que la cime des arbres.
 
@@ -450,7 +453,7 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 12. (v0.4) Un debrief non terminé affiche ce qu'il reste à renseigner à l'accueil et dans la note ; une ligne mène à la question ; clore avec des réponses manquantes demande une confirmation dans la page.
 13. (v0.4) Une fiche s'ouvre sans écran de rôle.
 14. (v0.4) Le tableau de bord affiche les indicateurs avec leur tendance, l'évolution dans le temps, et les points récurrents avec les debriefs concernés.
-15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, met de côté l'aller et le retour (bornes modifiables), indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
+15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, met de côté l'aller et le retour (bornes modifiables), se rouvre sans les fichiers, se relie à un debrief, indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
 
 ## 12. Livrables et organisation
 
@@ -480,3 +483,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.5 | 2026-12-04 | Indicateurs clés du tableau de bord revus : animal localisé, quasi-incident grave, départ mal préparé, frein maîtrisable, heures de vol ; drone engagé, vols avec apport et debriefs terminés retirés. Questionnaire inchangé. |
 | 0.6 | 2026-12-25 | Carte de couverture (section 6.12) : zones regardées par la caméra, à partir des SRT et des logs de vol, sur le relief de l'IGN. Exceptions correspondantes aux sections 3, 4 et 10. Questionnaire inchangé. |
 | 0.7 | 2026-12-25 | Carte de couverture après un premier essai du responsable : vue 3D, netteté, phases de vol, menus en langage courant (section 6.12). Questionnaire inchangé. |
+| 0.8 | 2026-12-25 | Cartes de couverture enregistrées, reliées aux debriefs et synchronisées (section 6.12). Questionnaire inchangé. |

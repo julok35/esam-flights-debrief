@@ -52,3 +52,14 @@ test('suppression jamais transmise et absente en ligne : oubliée ; fiche réimp
   );
   assert.deepEqual(p.supprimerEnLigne, []);
 });
+
+test('même instant écrit « Z » ici et « +00:00 » en ligne : rien à envoyer ni à recevoir', () => {
+  var p = planSync([f('a', '2026-11-01T10:00:00.120Z')], {}, [r('a', '2026-11-01T10:00:00.12+00:00')]);
+  assert.deepEqual([p.envoyer, p.recuperer], [[], []]);
+});
+
+test('identifiant au choix : le même plan sert aux cartes de couverture', () => {
+  var p = planSync([{ carte_id: 'a', maj: T2 }], { b: T3 }, [{ carte_id: 'b', maj: T1, supprime: false }], 'carte_id');
+  assert.equal(p.envoyer[0].carte_id, 'a');
+  assert.deepEqual(p.supprimerEnLigne, [{ carte_id: 'b', maj: T3 }]);
+});

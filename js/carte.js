@@ -1,11 +1,18 @@
 /* Page « Carte de couverture » (carte.html) : dépôt des fichiers d'une intervention, calcul, carte en 3D ou de dessus,
- * phases de vol, détail d'un point. Les fichiers sont lus dans le navigateur et n'en sortent pas ; seules les emprises
- * des cartes vont à l'IGN (ign.js). Calculs : couverture.js, calcul.js. Dessin : scene.js. */
-import { $, h, toast } from './util.js';
+ * phases de vol, détail d'un point, cartes enregistrées et reliées aux debriefs. Calculs : couverture.js, calcul.js.
+ * Dessin : scene.js. Enregistrement : cartes.js. Ce qui sort de l'appareil : les emprises des cartes vers l'IGN
+ * (ign.js) et, si l'utilisateur est connecté, les cartes vers Supabase (cloud.js).
+ * Adresses : #c=<carte> ouvre une carte enregistrée ; #debrief=<fiche> ouvre la carte de ce debrief, ou en prépare une. */
+import { $, h, toast, frDate } from './util.js';
 import * as C from './couverture.js';
 import * as ign from './ign.js';
 import { parallele, arreter } from './calcul.js';
 import { creerScene, coder } from './scene.js';
+import * as K from './cartes.js';
+import * as cloud from './cloud.js';
+import * as store from './store.js';
+import { ficheTitre, uid } from './model.js';
+import { confirmButton } from './form.js';
 
 // Durées cumulées par case : classes fixes, donc comparables d'une intervention à l'autre. Une seule teinte, du clair au foncé.
 var DUREES = [
@@ -41,10 +48,13 @@ var res = null; // résultat du dernier calcul
 var scene = null;
 var point = null; // point touché
 var essai = 0; // un nouveau calcul annule le précédent
+var carte = null; // carte enregistrée affichée (cartes.js)
+var pourFiche = null; // debrief auquel relier la prochaine carte (adresse #debrief=)
+var questionnaire = null; // pour écrire le titre des fiches
 
 var app = $('app');
 var zones = {};
-['depot', 'etat', 'carte', 'vols', 'plus'].forEach(function (k) {
+['titre', 'depot', 'liste', 'etat', 'carte', 'lien', 'vols', 'plus'].forEach(function (k) {
   zones[k] = h('section', { id: 'z-' + k, class: 'zone', hidden: k !== 'depot' });
   app.appendChild(zones[k]);
 });
@@ -120,7 +130,8 @@ function depot() {
   var boite = h(
     'div',
     { class: 'depot' },
-    h('h2', null, 'Quelles zones as-tu regardées ?'),
+    h('h2', null, 'Nouvelle carte'),
+    h('p', { id: 'pourFiche', class: 'recu', hidden: true }),
     h(
       'p',
       null,
@@ -141,7 +152,7 @@ function depot() {
     h(
       'p',
       { class: 'hint' },
-      "Les vidéos ne sont pas lues. Les fichiers restent sur cet appareil : seule la zone de la carte est demandée à l'IGN."
+      "Les vidéos ne sont pas lues. La trajectoire et l'orientation des caméras sont enregistrées avec la carte, sur cet appareil et, si tu es connecté, dans la base partagée avec les membres. La zone de la carte est demandée à l'IGN."
     ),
     h('p', { class: 'hint' }, 'En complément, si tu les as : les logs de vol en CSV (Airdata ou Open DroneLog).'),
     h('div', { id: 'recu', role: 'status' })
@@ -197,6 +208,17 @@ async function recevoir(liste) {
       fichiers.refus.push(f.name + ' : ' + e.message + '.');
     }
   }
+  carte = null;
+  res = null;
+  essai += 1;
+  arreter();
+  preparerVols();
+  masquer(['titre', 'etat', 'carte', 'lien', 'vols', 'plus']);
+  recapituler();
+}
+
+/** Constitue les vols à partir des fichiers lus, avec leur phase de recherche automatique. */
+function preparerVols() {
   vols = C.constituerVols(fichiers.srts, fichiers.logs);
   vols.forEach(function (v) {
     var p = C.recherche(v);
@@ -207,11 +229,9 @@ async function recevoir(liste) {
   num = new Set(vols.map((v) => v.numero));
   var s = fichiers.srts.some((x) => x.suffixe === 'S');
   reglage.source = s || !fichiers.srts.length ? 'ecran' : 'enregistre';
-  essai += 1;
-  arreter();
-  res = null;
-  zones.etat.hidden = zones.carte.hidden = zones.vols.hidden = zones.plus.hidden = true;
-  recapituler();
+}
+function masquer(liste) {
+  liste.forEach((k) => (zones[k].hidden = true));
 }
 
 function recapituler() {
@@ -239,10 +259,381 @@ function recapituler() {
       )
     );
     r.appendChild(
-      h('button', { type: 'button', class: 'btn big wide', id: 'calculer', onclick: () => calculer() }, 'Voir la carte')
+      h('button', { type: 'button', class: 'btn big wide', id: 'calculer', onclick: voirNouvelle }, 'Voir la carte')
     );
   } else r.appendChild(h('p', { class: 'recu' }, 'Aucun vol lisible dans ces fichiers.'));
   avis.forEach((a) => r.appendChild(h('p', { class: 'avis' }, a)));
+}
+
+/* ---------- Cartes enregistrées ---------- */
+
+/** « Voir la carte » sur des fichiers fraîchement choisis. Si l'intervention est déjà enregistrée, ses fichiers sont
+ * complétés au lieu de créer une deuxième carte. */
+async function voirNouvelle() {
+  zones.depot.hidden = zones.liste.hidden = true;
+  try {
+    var toutes = await K.lister();
+    carte = K.memeIntervention(toutes, vols) || null;
+    var ajout = true;
+    if (carte) {
+      ajout = await completer(carte);
+      preparerVols();
+      K.appliquerPhases(vols, carte.phases);
+    } else carte = K.nouvelle(vols, null);
+    if (pourFiche && !carte.debrief_id) carte.debrief_id = pourFiche;
+    if (ajout) {
+      carte.vols = vols.map((v) => ({ debut: v.debut, fin: v.fin }));
+      carte.jour = K.jourParis(vols[0].debut);
+      carte.donnees_id = uid();
+      await K.ecrireDonnees({
+        carte_id: carte.carte_id,
+        id: carte.donnees_id,
+        texte: await K.compacter(fichiers),
+        envoye: false
+      });
+    }
+    await enregistrerCarte();
+    history.replaceState(null, '', '#c=' + encodeURIComponent(carte.carte_id));
+  } catch (e) {
+    // La carte reste consultable même si l'appareil refuse de l'enregistrer (navigation privée, mémoire pleine)
+    carte = null;
+    toast("Carte non enregistrée : l'appareil n'a pas accepté l'écriture.");
+  }
+  calculer();
+}
+/** Ajoute aux fichiers choisis ceux déjà enregistrés avec la carte. Rend false s'il n'y a rien de neuf. */
+async function completer(c) {
+  var texte;
+  try {
+    texte = await cloud.donneesCarte(c);
+  } catch (e) {
+    return true; // trajectoires introuvables : celles qui viennent d'être choisies les remplacent
+  }
+  var avant = await K.decompacter(texte);
+  var neuf = false;
+  ['srts', 'logs'].forEach(function (k) {
+    var ajoutes = fichiers[k].filter(
+      (f) => !avant[k].some((a) => a.nom === f.nom && a.mesures[0].t === f.mesures[0].t)
+    );
+    if (ajoutes.length) neuf = true;
+    fichiers[k] = avant[k].concat(ajoutes);
+  });
+  return neuf;
+}
+
+function enregistrerCarte() {
+  carte.maj = new Date().toISOString();
+  return K.ecrire(carte).then(function () {
+    synchroniser(1500);
+  });
+}
+
+var synchro = { minuteur: 0, texte: '', erreur: false };
+function synchroniser(delai) {
+  clearTimeout(synchro.minuteur);
+  if (!cloud.configured() || !cloud.signedIn()) {
+    synchro.texte = '';
+    return etatSynchro();
+  }
+  synchro.minuteur = setTimeout(function () {
+    if (navigator.onLine === false) return etatSynchro('Hors ligne : la carte partira au retour du réseau.');
+    etatSynchro('Synchronisation...');
+    cloud.sync().then(
+      function (r) {
+        var c = r.cartes || {};
+        etatSynchro(c.erreur || 'Synchronisée à ' + heure(Date.now()) + ' avec les membres.', !!c.erreur);
+        if (!zones.liste.hidden && c.ids && c.ids.length) dessinerListe();
+        // Carte affichée modifiée ailleurs (titre, debrief relié) : le bandeau suit
+        if (carte && c.ids && c.ids.indexOf(carte.carte_id) >= 0)
+          K.lire(carte.carte_id).then(function (n) {
+            if (!n) return;
+            carte = n;
+            bandeau();
+            lier();
+          });
+      },
+      (e) => etatSynchro(e.message, true)
+    );
+  }, delai);
+}
+function etatSynchro(texte, erreur) {
+  if (texte !== undefined) {
+    synchro.texte = texte;
+    synchro.erreur = !!erreur;
+  }
+  document.querySelectorAll('.etat-synchro').forEach(function (p) {
+    p.textContent = '';
+    p.classList.toggle('err', synchro.erreur);
+    if (cloud.configured() && cloud.signedIn()) p.textContent = synchro.texte || 'Enregistrée sur cet appareil.';
+    else {
+      p.appendChild(document.createTextNode('Sur cet appareil seulement. '));
+      p.appendChild(h('a', { href: './#/compte' }, 'Me connecter pour partager'));
+    }
+  });
+}
+window.addEventListener('online', () => synchroniser(500));
+
+function titreCarte(c) {
+  return c.titre || 'Carte du ' + frDate(c.jour);
+}
+function titreFiche(f) {
+  return questionnaire ? ficheTitre(questionnaire, f) : 'Debrief du ' + frDate(f.answers.date);
+}
+
+function dessinerListe() {
+  return Promise.all([K.lister(), store.all()]).then(
+    function (x) {
+      var z = zones.liste;
+      z.textContent = '';
+      z.hidden = !x[0].length;
+      if (!x[0].length) return;
+      z.appendChild(h('h2', { class: 'sec-t' }, 'Mes cartes'));
+      z.appendChild(
+        h(
+          'ul',
+          { class: 'list', id: 'cartes' },
+          x[0].map(function (c) {
+            var f = x[1].find((y) => y.debrief_id === c.debrief_id);
+            return h(
+              'li',
+              { class: 'card', 'data-id': c.carte_id },
+              h('strong', { class: 'card-t' }, titreCarte(c)),
+              h(
+                'p',
+                { class: 'card-m' },
+                (c.titre ? frDate(c.jour) + ', ' : '') +
+                  pl(c.vols.length, 'vol') +
+                  ', ' +
+                  c.vols.map((v) => heure(v.debut)).join(', '),
+                h('br'),
+                f ? 'Debrief : ' + titreFiche(f) : 'Pas reliée à un debrief'
+              ),
+              h(
+                'div',
+                { class: 'row' },
+                h('a', { class: 'btn', href: '#c=' + encodeURIComponent(c.carte_id), 'data-act': 'ouvrir' }, 'Ouvrir'),
+                confirmButton('Supprimer', 'Confirmer la suppression', function () {
+                  K.supprimer(c.carte_id).then(function () {
+                    toast('Carte supprimée');
+                    synchroniser(0);
+                    dessinerListe();
+                  });
+                })
+              )
+            );
+          })
+        )
+      );
+      z.appendChild(h('p', { class: 'hint etat-synchro' }));
+      etatSynchro();
+    },
+    () => (zones.liste.hidden = true)
+  );
+}
+
+/** Écran d'accueil de la page : nouvelle carte, puis cartes enregistrées. */
+function accueil(ficheId) {
+  essai += 1;
+  arreter();
+  carte = null;
+  res = null;
+  if (scene) scene.detruire();
+  scene = null;
+  zones.carte.textContent = '';
+  fichiers = { srts: [], logs: [], refus: [] };
+  vols = [];
+  $('recu').textContent = '';
+  masquer(['titre', 'etat', 'carte', 'lien', 'vols', 'plus']);
+  zones.depot.hidden = false;
+  pourFiche = ficheId || null;
+  $('pourFiche').hidden = true;
+  if (pourFiche)
+    store.get(pourFiche).then(function (f) {
+      if (!f) return void (pourFiche = null);
+      $('pourFiche').textContent = 'Pour le debrief : ' + titreFiche(f);
+      $('pourFiche').hidden = false;
+    });
+  window.scrollTo(0, 0);
+  return dessinerListe();
+}
+
+/** Ouvre une carte enregistrée. */
+async function ouvrirCarte(id) {
+  essai += 1;
+  var no = essai;
+  var c = await K.lire(id);
+  if (!c && cloud.signedIn()) {
+    // Lien reçu avant la première synchronisation de cet appareil
+    avancer('Recherche de la carte...');
+    await cloud.sync().catch(() => null);
+    c = await K.lire(id);
+  }
+  if (no !== essai) return;
+  if (!c) {
+    history.replaceState(null, '', location.pathname);
+    await accueil();
+    return toast("Cette carte n'est pas sur cet appareil.");
+  }
+  carte = c;
+  zones.depot.hidden = zones.liste.hidden = true;
+  masquer(['carte', 'lien', 'vols', 'plus']);
+  bandeau();
+  try {
+    avancer('Ouverture de la carte...');
+    fichiers = Object.assign({ refus: [] }, await K.decompacter(await cloud.donneesCarte(c)));
+  } catch (e) {
+    if (no === essai) avancer(e.message, 0, true);
+    return;
+  }
+  if (no !== essai) return;
+  preparerVols();
+  K.appliquerPhases(vols, c.phases);
+  calculer();
+}
+
+function lireAdresse() {
+  var m = /^#(c|debrief)=(.+)$/.exec(location.hash);
+  if (!m) return accueil();
+  var id = decodeURIComponent(m[2]);
+  if (m[1] === 'c') return carte && carte.carte_id === id ? null : ouvrirCarte(id);
+  return K.lister()
+    .catch(() => [])
+    .then(function (l) {
+      var c = l.find((x) => x.debrief_id === id);
+      if (!c) return accueil(id);
+      history.replaceState(null, '', '#c=' + encodeURIComponent(c.carte_id));
+      return ouvrirCarte(c.carte_id);
+    });
+}
+window.addEventListener('hashchange', lireAdresse);
+
+/** Au-dessus de la carte : retour à la liste et nom de la carte. */
+function bandeau() {
+  var z = zones.titre;
+  z.textContent = '';
+  z.hidden = false;
+  z.appendChild(
+    h(
+      'div',
+      { class: 'bandeau' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'btn sec small',
+          id: 'toutes',
+          onclick: () => (history.pushState(null, '', location.pathname), accueil())
+        },
+        'Mes cartes'
+      ),
+      h('strong', { id: 'nomCarte' }, carte ? titreCarte(carte) : 'Carte non enregistrée')
+    )
+  );
+}
+
+/** Sous la carte : le debrief relié, ou le choix du debrief, et le nom de la carte. */
+function lier(choisir) {
+  var z = zones.lien;
+  z.hidden = !carte;
+  if (!carte) return;
+  Promise.all([store.all(), K.lister()]).then(function (x) {
+    z.textContent = '';
+    var f = x[0].find((y) => y.debrief_id === carte.debrief_id);
+    var boite = h('div', { class: 'q' });
+    z.appendChild(boite);
+    boite.appendChild(h('p', { class: 'f-l' }, 'Debrief de cette intervention'));
+    function relier(id) {
+      carte.debrief_id = id;
+      enregistrerCarte().then(function () {
+        toast(id ? 'Carte reliée au debrief' : 'Carte détachée du debrief');
+        lier();
+      });
+    }
+    if (f && !choisir) {
+      boite.appendChild(h('p', { id: 'debriefRelie' }, h('strong', null, titreFiche(f))));
+      boite.appendChild(
+        h(
+          'div',
+          { class: 'row' },
+          h(
+            'a',
+            { class: 'btn', id: 'versDebrief', href: './#/f/' + encodeURIComponent(f.debrief_id) + '/voir' },
+            'Ouvrir le debrief'
+          ),
+          h('button', { type: 'button', class: 'btn sec', id: 'changer', onclick: () => lier(true) }, 'Changer')
+        )
+      );
+    } else if (!x[0].length)
+      boite.appendChild(
+        h(
+          'p',
+          { class: 'hint' },
+          'Aucun debrief sur cet appareil. Crée la fiche dans l’appli, puis reviens ici pour la relier.'
+        )
+      );
+    else {
+      var possibles = K.fichesPossibles(x[0], x[1], carte);
+      var choix = h(
+        'select',
+        { id: 'choixDebrief', 'aria-label': 'Debrief à relier' },
+        possibles.map((p) =>
+          h(
+            'option',
+            { value: p.fiche.debrief_id },
+            (p.memeJour ? 'Même jour : ' : '') + titreFiche(p.fiche) + (p.prise ? ' (a déjà une carte)' : '')
+          )
+        )
+      );
+      if (carte.debrief_id && f) choix.value = carte.debrief_id;
+      boite.appendChild(
+        h(
+          'p',
+          { class: 'hint' },
+          possibles[0].memeJour
+            ? 'Un debrief du même jour existe.'
+            : 'Aucun debrief du même jour : vérifie la date, ou crée la fiche.'
+        )
+      );
+      boite.appendChild(choix);
+      boite.appendChild(
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', class: 'btn', id: 'relier', onclick: () => relier(choix.value) }, 'Relier'),
+          f
+            ? h('button', { type: 'button', class: 'btn sec', id: 'detacher', onclick: () => relier(null) }, 'Détacher')
+            : null
+        )
+      );
+    }
+    var nom = h('input', {
+      type: 'text',
+      id: 'titreCarte',
+      value: carte.titre,
+      placeholder: 'Carte du ' + frDate(carte.jour),
+      autocomplete: 'off',
+      maxlength: '80'
+    });
+    nom.addEventListener('change', function () {
+      carte.titre = nom.value.trim().replace(/[\u2013\u2014]/g, '-');
+      nom.value = carte.titre;
+      $('nomCarte').textContent = titreCarte(carte);
+      enregistrerCarte();
+    });
+    boite.appendChild(h('label', { class: 'f-l', for: 'titreCarte' }, 'Nom de la carte'));
+    boite.appendChild(nom);
+    boite.appendChild(h('p', { class: 'hint etat-synchro' }));
+    etatSynchro();
+  });
+}
+
+/** Les bornes de recherche déplacées par le pilote sont gardées avec la carte. */
+function garderPhases() {
+  if (!carte) return;
+  var p = K.phasesModifiees(vols);
+  if (JSON.stringify(p) === JSON.stringify(carte.phases || [])) return;
+  carte.phases = p;
+  enregistrerCarte();
 }
 
 /* ---------- Calcul ---------- */
@@ -343,6 +734,7 @@ function retenusPlaces(places) {
 /** Après un changement de phase : même relief, nouveau cumul. */
 var retard = 0;
 function recumuler() {
+  garderPhases();
   clearTimeout(retard);
   retard = setTimeout(async function () {
     if (!res) return;
@@ -365,7 +757,9 @@ function montrer(r) {
   if (scene) scene.detruire();
   res = r;
   point = null;
-  zones.depot.querySelector('.depot').classList.add('replie');
+  zones.depot.hidden = zones.liste.hidden = true;
+  bandeau();
+  lier();
   zones.carte.textContent = '';
   zones.carte.hidden = zones.vols.hidden = zones.plus.hidden = false;
   var toile = h('canvas', {
@@ -1046,20 +1440,12 @@ function options() {
       h(
         'div',
         { class: 'row' },
-        h('button', { type: 'button', class: 'btn sec', id: 'image', onclick: enregistrer }, "Enregistrer l'image"),
-        h('button', { type: 'button', class: 'btn sec', id: 'autres', onclick: rouvrir }, 'Autres fichiers')
+        h('button', { type: 'button', class: 'btn sec', id: 'image', onclick: enregistrer }, "Enregistrer l'image")
       )
     )
   );
   chiffres();
 }
-function rouvrir() {
-  zones.depot.querySelector('.depot').classList.remove('replie');
-  fichiers = { srts: [], logs: [], refus: [] };
-  $('recu').textContent = '';
-  zones.depot.scrollIntoView();
-}
-
 function chiffres() {
   var t = $('bilan');
   if (!t) return;
@@ -1161,3 +1547,11 @@ function enregistrer() {
 }
 
 depot();
+fetch('questionnaire.json')
+  .then((r) => r.json())
+  .catch(() => null)
+  .then(function (q) {
+    questionnaire = q;
+    return lireAdresse();
+  })
+  .then(() => synchroniser(300));
