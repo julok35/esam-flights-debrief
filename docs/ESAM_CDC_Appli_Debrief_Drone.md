@@ -1,7 +1,7 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.9
-date_maj: 2026-12-25
+version: 0.10
+date_maj: 2026-12-27
 statut: Brouillon
 responsable: Julien de Feydeau
 questionnaire_version: 2.2
@@ -366,13 +366,14 @@ Le tableau de bord remplace l'écran des statistiques. Il est calculé sur l'app
 
 ### 6.12 Carte de couverture (v0.6)
 
-Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre questions après une intervention : quelles zones ont été regardées, combien de temps, avec quel zoom, avec quelle caméra. Fonctionnement et limites : `docs/CARTE_COUVERTURE.md`.
+Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre questions après une intervention : quelles zones ont été scannées, combien de temps, avec quel zoom, avec quelle caméra. Fonctionnement et limites : `docs/CARTE_COUVERTURE.md`.
 
 - **Entrées** : SRT de la carte SD et logs de vol en CSV (Airdata ou Open DroneLog), de tous les vols de l'intervention, déposés ensemble. Les vidéos ne sont pas lues.
 - **Calcul** : champ de la caméra projeté sur le relief LiDAR HD de l'IGN, complété par le RGE ALTI ; ce que le relief cache n'est pas compté. Au-delà d'une certaine distance, une zone n'est pas comptée : un animal de 50 cm y serait trop petit à l'image (réglable).
 - **Caméra** : « Affiché à l'écran » (caméra regardée sur la radiocommande, lue dans la focale du SRT du flux Screen) ou « Enregistré par les caméras ». Sans SRT, la caméra est indiquée comme inconnue.
 - **Phases de vol (v0.7)** : par défaut, seule la recherche compte. Le décollage, l'aller, le retour et l'atterrissage sont repérés automatiquement et mis de côté ; le pilote peut déplacer les bornes de chaque vol, ou garder le vol entier.
 - **Zone de vol (v0.9)** : le pilote peut entourer au doigt, sur la carte, la partie des trajectoires à considérer ; seuls les moments passés dans cette zone comptent.
+- **Zone scannée (v0.10)** : passer à l'image ne suffit pas. Une zone est comptée si le drone vole à moins de 10 m/s, fait des arrêts réguliers, alterne les caméras (grand angle, thermique, zoom), reste à moins de 200 m au-dessus du sol survolé, et si le terrain vu est à moins de 200 m de la caméra. Les cinq critères sont exigés au départ ; chacun peut être décoché et indique la part du temps qu'il écarte.
 - **Affichage** : carte en 3D sur le relief, ou vue de dessus (v0.7) ; image nette à tous les niveaux de zoom. Couleur selon la durée, la caméra ou le zoom ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; intensité des couleurs réglable ; durée et surface vue par caméra ; image à enregistrer.
 - **Menus (v0.7)** : la carte d'abord, puis une question par réglage, en langage courant et avec son explication ; les réglages techniques sont repliés.
 - **Détail d'un point** : passages de la caméra, avec le rush et l'instant où les revoir.
@@ -381,7 +382,7 @@ Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre 
 - **Synchronisation (v0.8)** : une fois l'utilisateur connecté, les cartes sont partagées avec tous les membres, comme les fiches.
 - **Confidentialité** : ni les vidéos ni les fichiers d'origine ne quittent l'appareil. Partent vers la base partagée, seulement si l'utilisateur est connecté : la trajectoire, l'orientation et la focale des caméras, l'heure et le nom des fichiers. Partent vers l'IGN : les emprises de carte. La page a sa propre règle de sécurité ; le reste de l'appli n'a pas accès à l'IGN.
 - **Hors ligne** : la page s'ouvre sans réseau, mais le calcul demande une connexion.
-- **Avertissement affiché** : une zone colorée est passée à l'image, elle n'est pas pour autant écartée ; en forêt, la caméra a pu ne voir que la cime des arbres.
+- **Avertissement affiché** : une zone colorée a été parcourue par la caméra, elle n'est pas pour autant écartée ; en forêt, la caméra a pu ne voir que la cime des arbres.
 
 ## 7. Données et export
 
@@ -454,7 +455,7 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 12. (v0.4) Un debrief non terminé affiche ce qu'il reste à renseigner à l'accueil et dans la note ; une ligne mène à la question ; clore avec des réponses manquantes demande une confirmation dans la page.
 13. (v0.4) Une fiche s'ouvre sans écran de rôle.
 14. (v0.4) Le tableau de bord affiche les indicateurs avec leur tendance, l'évolution dans le temps, et les points récurrents avec les debriefs concernés.
-15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, met de côté l'aller et le retour (bornes modifiables), se rouvre sans les fichiers, se relie à un debrief, indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
+15. (v0.6) La carte de couverture lit les fichiers de plusieurs vols, distingue les caméras, met de côté l'aller et le retour (bornes modifiables), ne colore que les zones scannées (v0.10, critères modifiables), se rouvre sans les fichiers, se relie à un debrief, indique pour un point vu le rush et l'instant ; aucune requête ne part avant le calcul, et seules des emprises de carte sont demandées à l'IGN.
 
 ## 12. Livrables et organisation
 
@@ -486,3 +487,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.7 | 2026-12-25 | Carte de couverture après un premier essai du responsable : vue 3D, netteté, phases de vol, menus en langage courant (section 6.12). Questionnaire inchangé. |
 | 0.8 | 2026-12-25 | Cartes de couverture enregistrées, reliées aux debriefs et synchronisées (section 6.12). Questionnaire inchangé. |
 | 0.9 | 2026-12-25 | Carte de couverture : choix de la zone de vol au doigt (section 6.12). Questionnaire inchangé. |
+| 0.10 | 2026-12-27 | Carte de couverture : critères d'une zone scannée, donnés par le responsable (section 6.12). Questionnaire inchangé. |

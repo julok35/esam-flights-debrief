@@ -353,3 +353,94 @@ test('zone entourée : points dans le tracé, moments regroupés, courte sortie 
   ]);
   assert.deepEqual(C.moments([{ t: 0, dedans: false }]), []);
 });
+
+// Recherche : positions tenues puis déplacements, deux caméras. Chaque variante ne manque qu'un critère.
+var CHERCHE = [
+  { s: 10, x: 0, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large' },
+  { s: 20, x: 60, y: 0, haut: 80, cap: 0, site: -60, ecran: 'thermique' },
+  { s: 10, x: 60, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large' },
+  { s: 20, x: 120, y: 0, haut: 80, cap: 0, site: -60, ecran: 'thermique' }
+];
+function evalues(etapes, options) {
+  var vol = { ...VOL, etapes: etapes };
+  var o = options || {};
+  var vols = C.constituerVols(
+    (o.flux || ['S']).map((x) => C.lireSrt(srt(vol, x), 'DJI_1_0001_' + x + '.SRT')),
+    [C.lireLog(airdata(vol), 'a.csv')]
+  );
+  var g = terrain(o.sol || (() => 1000), 1200, 8);
+  var places = C.placer(g, plan(VOL.lat, VOL.lon).repere, vols, C.regards(vols, o.source || 'ecran'));
+  C.evaluer(g, vols, places);
+  return places;
+}
+/** Part du temps écartée par un critère. */
+function ecarte(places, k) {
+  var s = (l) => l.reduce((a, p) => a + p.r.dt, 0);
+  return s(places.filter((p) => p.r.manque.includes(k))) / s(places);
+}
+
+test('zone scannée : un vol lent, avec arrêts et caméras alternées, remplit tous les critères', () => {
+  var p = evalues([{ s: 10, x: 0, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large', rec: false }].concat(CHERCHE));
+  assert.deepEqual(
+    ['vitesse', 'arrets', 'cameras', 'sol'].map((k) => ecarte(p, k)),
+    [0, 0, 0, 0]
+  );
+});
+
+test('zone scannée : au-delà de 10 m/s, le passage ne compte pas', () => {
+  // 40 s à 15 m/s entre deux arrêts
+  var p = evalues([
+    { s: 20, x: 60, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large' },
+    { s: 10, x: 60, y: 0, haut: 80, cap: 0, site: -60, ecran: 'thermique' },
+    { s: 40, x: 660, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large' },
+    { s: 10, x: 660, y: 0, haut: 80, cap: 0, site: -60, ecran: 'thermique' }
+  ]);
+  assert.ok(Math.abs(ecarte(p, 'vitesse') - 0.5) < 0.05, String(ecarte(p, 'vitesse')));
+  assert.equal(ecarte(p, 'arrets'), 0);
+  assert.equal(ecarte(p, 'cameras'), 0);
+});
+
+test('zone scannée : sans arrêt à moins d’une minute, le moment ne compte pas', () => {
+  // Arrêt de 10 s, puis 200 s à 5 m/s sans arrêt : seule la première minute est proche d'un arrêt
+  var p = evalues([
+    { s: 1, x: 0, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large' },
+    { s: 10, x: 0, y: 0, haut: 80, cap: 0, site: -60, ecran: 'thermique' },
+    { s: 200, x: 1000, y: 0, haut: 80, cap: 0, site: -60, ecran: 'large' }
+  ]);
+  assert.ok(Math.abs(ecarte(p, 'arrets') - 140 / 211) < 0.03, String(ecarte(p, 'arrets')));
+  // Une hésitation plus courte que 3 s n'est pas un arrêt
+  var m = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((s) => ({
+    t: s * 1000,
+    lat: 45.3 + (s < 4 ? s : s < 6 ? 4 : s - 2) * 5e-5,
+    lon: 5.84,
+    haut: 80
+  }));
+  assert.deepEqual(C.allure(m).arrets, []);
+});
+
+test('zone scannée : une seule caméra pendant plus d’une minute écarte le moment ; caméra inconnue, rien n’est écarté', () => {
+  var etapes = [CHERCHE[0], { s: 200, x: 20, y: 0, haut: 80, cap: 0, site: -60, ecran: 'thermique' }];
+  var p = evalues(etapes);
+  assert.ok(Math.abs(ecarte(p, 'cameras') - 140 / 210) < 0.03, String(ecarte(p, 'cameras')));
+  // Toutes les caméras enregistrées : c'est toujours l'écran qui dit s'il y a eu alternance
+  var tout = evalues(etapes, { flux: ['S', 'T', 'W'], source: 'enregistre' });
+  assert.ok(ecarte(tout, 'cameras') > 0.5);
+  assert.equal(ecarte(evalues(etapes, { flux: ['T'], source: 'enregistre' }), 'cameras'), 0);
+});
+
+test('zone scannée : hauteur jugée au-dessus du sol survolé, pas du décollage', () => {
+  // Le terrain tombe de 200 m à 30 m à l'est du décollage : 80 m de hauteur de vol font alors 280 m au-dessus du sol
+  var p = evalues(CHERCHE, { sol: (x) => (x > 30 ? 800 : 1000) });
+  p.forEach((x) => assert.equal(x.r.manque.includes('sol'), x.x > 32, 'x = ' + x.x));
+});
+
+test('zone scannée : le terrain à plus de 200 m de la caméra ne compte pas, même à l’image', async () => {
+  var g = terrain(() => 1000, 600, 4);
+  var p = place(fixe('large', 24, 0, -20));
+  var loin = (t) => t.reduce((m, v, k) => (v ? Math.max(m, g.y1 - Math.floor(k / g.w) * 4) : m), 0);
+  assert.ok(loin((await C.cumuler(g, [p], 0)).couches[0].temps) > 500);
+  var pres = loin((await C.cumuler(g, [p], 0, null, 200)).couches[0].temps);
+  assert.ok(pres > 160 && pres < 180, String(pres)); // 173 m au sol, vus de 100 m de haut
+  assert.equal(C.passages(g, [p], 0, 250, 0, 200).length, 0);
+  assert.equal(C.passages(g, [p], 0, 250, 0).length, 1);
+});

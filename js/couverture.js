@@ -220,9 +220,11 @@ export function optique(cam, f) {
   return { th: l / 2 / f, tv: h / 2 / f, pixel: l / f / (th ? 640 : 3840) };
 }
 
-/** Distance au-delà de laquelle un animal de 50 cm fait moins de `pixels` à l'image (0 : pas de limite de détail). */
-export function portee(opt, pixels) {
-  return pixels > 0 ? Math.min(PORTEE_MAX, CIBLE / (pixels * opt.pixel)) : PORTEE_MAX;
+/** Distance au-delà de laquelle un animal de 50 cm fait moins de `pixels` à l'image (0 : pas de limite de détail),
+ * sans dépasser `max` mètres s'il est donné. */
+export function portee(opt, pixels, max) {
+  var loin = max > 0 ? Math.min(max, PORTEE_MAX) : PORTEE_MAX;
+  return pixels > 0 ? Math.min(loin, CIBLE / (pixels * opt.pixel)) : loin;
 }
 
 /* ---------- Vols ---------- */
@@ -299,6 +301,9 @@ export function ecartHorloge(v) {
   return ds.length ? ds[ds.length >> 1] : 0;
 }
 function plusProche(l, t) {
+  return l[indiceProche(l, t)];
+}
+function indiceProche(l, t) {
   var a = 0;
   var b = l.length - 1;
   while (b - a > 1) {
@@ -306,7 +311,7 @@ function plusProche(l, t) {
     if (l[m].t < t) a = m;
     else b = m;
   }
-  return Math.abs(l[a].t - t) < Math.abs(l[b].t - t) ? l[a] : l[b];
+  return Math.abs(l[a].t - t) < Math.abs(l[b].t - t) ? a : b;
 }
 function distance(a, b) {
   var y = (a.lat - b.lat) * 111195;
@@ -589,7 +594,7 @@ export function placer(g, repere, vols, liste) {
 
 /** Cumule le temps passé sur chaque case, par vol et par caméra. Rend la main au navigateur régulièrement.
  * Résultat : { couches: [{ vol, cam, temps }] (temps en centièmes de seconde), grossissement: [{ vol, max }] }. */
-export async function cumuler(g, places, pixels, suivre) {
+export async function cumuler(g, places, pixels, suivre, max) {
   var n = g.w * g.h;
   var marque = new Uint32Array(n);
   var couches = {};
@@ -601,7 +606,7 @@ export async function cumuler(g, places, pixels, suivre) {
     var c = couches[id] || (couches[id] = { vol: p.r.vol, cam: p.r.cam, temps: new Uint16Array(n) });
     var z = null;
     if (p.r.cam === 'zoom') z = gros[p.r.vol] || (gros[p.r.vol] = { vol: p.r.vol, max: new Float32Array(n) });
-    ajouter(g, p, pixels, marque, i + 1, c.temps, z && z.max);
+    ajouter(g, p, portee(p.opt, pixels, max), marque, i + 1, c.temps, z && z.max);
     if (Date.now() - pause > 40) {
       if (suivre && suivre((i + 1) / places.length) === false) return null;
       await new Promise((ok) => setTimeout(ok, 0));
@@ -610,22 +615,22 @@ export async function cumuler(g, places, pixels, suivre) {
   }
   return { couches: Object.values(couches), grossissement: Object.values(gros) };
 }
-function ajouter(g, p, pixels, marque, no, temps, max) {
+function ajouter(g, p, lim, marque, no, temps, max) {
   var x = p.r.f / 24;
   var centiemes = Math.max(1, Math.round(p.r.dt * 100));
-  balayer(g, p, p.r.cap, p.r.site, p.opt, portee(p.opt, pixels), marque, no, function (k) {
+  balayer(g, p, p.r.cap, p.r.site, p.opt, lim, marque, no, function (k) {
     temps[k] = Math.min(65535, temps[k] + centiemes);
     if (max && x > max[k]) max[k] = x;
   });
 }
 
 /** Le point (x, y) était-il vu depuis ce regard ? Rend la distance, ou 0. */
-export function voit(g, p, x, y, pixels) {
+export function voit(g, p, x, y, pixels, max) {
   var dx = x - p.x;
   var dy = y - p.y;
   var dz = altitude(g, x, y) - p.z;
   var dist = Math.hypot(dx, dy, dz);
-  if (!(dist <= portee(p.opt, pixels))) return 0;
+  if (!(dist <= portee(p.opt, pixels, max))) return 0;
   var o = visee(p.r.cap, p.r.site);
   var av = dx * o.f[0] + dy * o.f[1] + dz * o.f[2];
   if (
@@ -643,11 +648,11 @@ export function voit(g, p, x, y, pixels) {
 }
 
 /** Passages de la caméra sur un point : fichier et instant de la vidéo où le revoir, du plus long au plus court. */
-export function passages(g, places, x, y, pixels) {
+export function passages(g, places, x, y, pixels, max) {
   var out = [];
   var e = null;
   places.forEach(function (p) {
-    var d = voit(g, p, x, y, pixels);
+    var d = voit(g, p, x, y, pixels, max);
     if (!d) return;
     if (e && e.fichier === p.r.fichier && e.vol === p.r.vol && e.cam === p.r.cam && p.r.t - e.fin < 2500) {
       e.duree += p.r.dt;
@@ -690,6 +695,74 @@ export function fusionner(parts) {
     });
   });
   return { couches: Object.values(couches), grossissement: Object.values(gros) };
+}
+
+/* ---------- Zone scannée ---------- */
+
+/* Passer à l'image ne suffit pas : une zone est scannée quand le vol a l'allure d'une recherche. Critères donnés par le
+ * responsable ; la fenêtre d'une minute et la définition d'un arrêt sont des choix de calcul. */
+export var SEUILS = {
+  vitesse: 10, // m/s, au plus
+  sol: 200, // mètres entre le drone et le sol survolé, au plus
+  distance: 200, // mètres entre la caméra et le terrain vu, au plus
+  arret: 1, // m/s : en dessous, le drone est à l'arrêt
+  dureeArret: 3000, // millisecondes
+  autour: 60000 // un arrêt et un changement de caméra sont cherchés jusqu'à une minute avant et après
+};
+export var CRITERES = ['vitesse', 'arrets', 'cameras', 'sol', 'distance'];
+var ECART_MAX = 5000; // millisecondes entre deux positions : au-delà, la vitesse n'est pas connue
+
+/** Vitesse du drone (m/s, sur 2 secondes, montée comprise) à chaque point d'un trajet, et arrêts [[début, fin], ...]. */
+export function allure(m) {
+  var v = new Float64Array(m.length);
+  var arrets = [];
+  var a = 0;
+  var b = 0;
+  var d = null;
+  for (var i = 0; i < m.length; i++) {
+    while (m[i].t - m[a].t > 1000) a += 1;
+    while (b < m.length - 1 && m[b + 1].t - m[i].t <= 1000) b += 1;
+    // Log peu dense : à défaut de point dans la seconde, le voisin
+    var x = m[a === i && i && m[i].t - m[i - 1].t < ECART_MAX ? i - 1 : a];
+    var y = m[b === i && i < m.length - 1 && m[i + 1].t - m[i].t < ECART_MAX ? i + 1 : b];
+    v[i] = y.t > x.t ? (Math.hypot(distance(x, y), y.haut - x.haut) * 1000) / (y.t - x.t) : NaN;
+    if (!(v[i] < SEUILS.arret)) d = null;
+    else if (d && m[i].t - d[1] < ECART_MAX) d[1] = m[i].t;
+    else arrets.push((d = [m[i].t, m[i].t]));
+  }
+  return { vitesses: v, arrets: arrets.filter((p) => p[1] - p[0] >= SEUILS.dureeArret) };
+}
+
+/** Note dans chaque regard placé les critères non remplis : r.manque, liste de clés de CRITERES. Un critère invérifiable
+ * (caméra affichée inconnue, position absente) n'écarte rien. « distance » se juge case par case, au cumul. */
+export function evaluer(g, vols, places) {
+  var ecran = regards(vols, 'ecran').filter((r) => r.cam !== 'inconnue');
+  var parVol = {};
+  vols.forEach(function (v) {
+    var m = trajet(v);
+    var affichees = []; // caméra affichée : [début, fin, caméra], sans coupure
+    ecran.forEach(function (r) {
+      if (r.vol !== v.numero) return;
+      var d = affichees[affichees.length - 1];
+      var fin = r.t + r.dt * 1000;
+      if (d && d[2] === r.cam && r.t - d[1] < TROU_MS) d[1] = fin;
+      else affichees.push([r.t, fin, r.cam]);
+    });
+    parVol[v.numero] = { m: m, allure: allure(m), affichees: affichees };
+  });
+  places.forEach(function (p) {
+    var v = parVol[p.r.vol];
+    var fin = p.r.t + p.r.dt * 1000;
+    var pres = (x) => x[0] <= fin + SEUILS.autour && x[1] >= p.r.t - SEUILS.autour;
+    var manque = [];
+    var i = indiceProche(v.m, (p.r.t + fin) / 2);
+    if (Math.abs(v.m[i].t - (p.r.t + fin) / 2) < ECART_MAX && v.allure.vitesses[i] > SEUILS.vitesse)
+      manque.push('vitesse');
+    if (!v.allure.arrets.some(pres)) manque.push('arrets');
+    if (new Set(v.affichees.filter(pres).map((x) => x[2])).size === 1) manque.push('cameras');
+    if (p.z - altitude(g, p.x, p.y) > SEUILS.sol) manque.push('sol');
+    p.r.manque = manque;
+  });
 }
 
 /* ---------- Zone de vol entourée par le pilote ---------- */

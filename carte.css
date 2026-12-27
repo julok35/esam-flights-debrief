@@ -42,6 +42,9 @@
 .coche input { width: 24px; height: 24px; flex: none; accent-color: var(--jaune); margin: 0; }
 .coche span { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .coche small { color: var(--muted); font-size: 1rem; }
+.criteres { display: grid; gap: 12px; }
+.criteres .coche span { gap: 0 8px; line-height: 1.35; }
+.criteres small:last-child { flex-basis: 100%; }
 
 /* Vols : hauteur, caméra, et bornes de la recherche */
 .liste-vols { display: grid; gap: 6px; }
@@ -50,6 +53,7 @@
 .frise-g { position: relative; height: 74px; margin: 0 12px; }
 .frise-g svg { display: block; width: 100%; height: 100%; background: var(--soft); border-radius: 6px; }
 .frise .profil { fill: var(--chart-base); }
+.frise .hors { fill-opacity: .22; }
 .frise .ecarte { fill: var(--surface); fill-opacity: .78; }
 .borne { -webkit-appearance: none; appearance: none; position: absolute; left: -12px; top: 0; width: calc(100% + 24px); height: 100%; margin: 0; background: transparent; pointer-events: none; }
 .borne::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 24px; height: 74px; border-radius: 8px; border: 2px solid #111111; background: var(--jaune); cursor: ew-resize; }

@@ -2,6 +2,14 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.11.0 - 2026-12-27
+
+Cahier des charges v0.10, questionnaire inchangé (2.2).
+
+- Carte de couverture : seules les zones scannées sont colorées, et non plus tout ce qui passe devant la caméra. Cinq critères du responsable, tous exigés au départ : moins de 10 m/s, des arrêts réguliers, des caméras alternées, moins de 200 m au-dessus du sol survolé, moins de 200 m entre la caméra et le terrain vu.
+- Chaque critère se décoche et indique la part du temps qu'il écarte ; tout décocher redonne l'ancienne carte. Le choix est gardé avec la carte et partagé. Les cartes déjà enregistrées s'ouvrent avec les cinq critères.
+- Un point touché distingue « Scanné », « Pas scanné : passé à l'image » et « Pas regardé ». Sur la frise des vols, la bande des caméras est pâle quand les critères ne sont pas remplis. L'image enregistrée indique les critères.
+
 ## 1.10.0 - 2026-12-25
 
 Cahier des charges v0.9, questionnaire inchangé (2.2).
