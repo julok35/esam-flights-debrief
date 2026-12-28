@@ -2,6 +2,12 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.11.1 - 2026-12-28
+
+- Correction : une carte pouvait rester bloquée sur la barre de chargement, puis afficher « Failed to fetch ». Le service de l'IGN laisse parfois une demande sans réponse, et le relief (jusqu'à 10 Mo, parfois deux fois) était demandé d'un seul bloc. Il arrive maintenant par morceaux ; une demande muette est coupée après 8 secondes et relancée, comme pour la photo aérienne. La barre avance avec le téléchargement.
+- Le relief de complément (RGE ALTI) n'est demandé que là où le LiDAR manque.
+- En cas d'échec, un message en français et un bouton « Réessayer ».
+
 ## 1.11.0 - 2026-12-27
 
 Cahier des charges v0.10, questionnaire inchangé (2.2).

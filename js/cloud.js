@@ -106,23 +106,24 @@ function call(path, opts) {
     method: o.method || 'GET',
     headers: headers,
     body: o.body === undefined ? undefined : JSON.stringify(o.body)
-  }).then(
-    function (r) {
-      return r.text().then(function (t) {
+  })
+    .then((r) => r.text().then((t) => ({ r: r, t: t })))
+    .then(
+      function (x) {
         var body;
         try {
-          body = t ? JSON.parse(t) : null;
+          body = x.t ? JSON.parse(x.t) : null;
         } catch (e) {
-          body = { message: t };
+          body = { message: x.t };
         }
-        if (!r.ok) throw new CloudError(errMsg(r.status, body, path), r.status);
+        if (!x.r.ok) throw new CloudError(errMsg(x.r.status, body, path), x.r.status);
         return body;
-      });
-    },
-    function () {
-      throw new CloudError(errMsg(0), 'reseau');
-    }
-  );
+      },
+      // Pas de réponse, ou réponse coupée en route
+      function () {
+        throw new CloudError(errMsg(0), 'reseau');
+      }
+    );
 }
 
 /** Envoie le code de connexion (et le lien) à l'adresse ; crée le compte à la première connexion. */

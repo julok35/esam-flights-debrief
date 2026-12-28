@@ -43,7 +43,7 @@ Passer à l'image ne suffit pas. Critères donnés par le responsable le 2026-12
 
 1. Position, cap et inclinaison de la nacelle, focale : quatre mesures par seconde. Un regard immobile n'est projeté qu'une fois, avec sa durée.
 2. Altitude du drone, dans cet ordre : relief IGN sous le drone posé (film ou log qui commence ou finit au sol) + hauteur au-dessus du décollage ; sinon altitude absolue, corrigée de l'erreur mesurée sur les autres vols ; sinon altitude absolue telle quelle (signalé sur la page).
-3. Relief : LiDAR HD (MNT) de l'IGN, complété par le RGE ALTI là où il manque. Cases de 1 m ou plus selon l'étendue.
+3. Relief : LiDAR HD (MNT) de l'IGN, complété par le RGE ALTI là où il manque. Cases de 1 m ou plus selon l'étendue. Téléchargé par morceaux de 400 cases de côté, retentés en cas de coupure.
 4. Pour chaque regard, balayage du drone vers le lointain : une case compte si elle est dans le champ, à portée, et pas cachée par une crête.
 5. Portée : distance où un animal de 50 cm fait encore 1 pixel (réglable), soit environ 370 m en thermique et 1 300 m au grand angle ; 3 km au plus.
 

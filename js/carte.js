@@ -493,7 +493,7 @@ async function ouvrirCarte(id) {
     avancer('Ouverture de la carte...');
     fichiers = Object.assign({ refus: [] }, await K.decompacter(await cloud.donneesCarte(c)));
   } catch (e) {
-    if (no === essai) avancer(e.message, 0, true);
+    if (no === essai) avancer(e.message, 0, true, () => ouvrirCarte(id));
     return;
   }
   if (no !== essai) return;
@@ -660,7 +660,8 @@ function garderChoix() {
 
 /* ---------- Calcul ---------- */
 
-function avancer(texte, part, erreur) {
+/** Étape en cours, avec sa part faite si elle est connue. erreur : étape manquée ; reprendre : relance proposée. */
+function avancer(texte, part, erreur, relancer) {
   zones.etat.hidden = false;
   var m = zones.etat.querySelector('.msg');
   if (!m) {
@@ -669,7 +670,8 @@ function avancer(texte, part, erreur) {
         'div',
         { class: 'block', role: 'status' },
         h('p', { class: 'msg' }),
-        h('progress', { class: 'jauge', max: '1' })
+        h('progress', { class: 'jauge', max: '1' }),
+        h('div', { class: 'row' })
       )
     );
     m = zones.etat.querySelector('.msg');
@@ -678,6 +680,11 @@ function avancer(texte, part, erreur) {
   m.classList.toggle('err', !!erreur);
   var j = zones.etat.querySelector('progress');
   j.hidden = !!erreur;
+  var bas = zones.etat.querySelector('.row');
+  bas.textContent = '';
+  bas.hidden = !relancer;
+  if (relancer)
+    bas.appendChild(h('button', { type: 'button', class: 'btn', id: 'reessayer', onclick: relancer }, 'Réessayer'));
   if (part === undefined) j.removeAttribute('value');
   else j.value = part;
 }
@@ -717,9 +724,11 @@ async function calculer() {
     var loin = liste.reduce((m, r) => Math.max(m, C.portee(C.optique(r.cam, r.f), pixels)), 100);
 
     // Premier passage grossier sur toute la zone possible : il donne l'emprise réellement vue, relue ensuite en détail
-    avancer("Relief de la zone (LiDAR de l'IGN)...");
-    var g1 = await ign.relief(p, cadre(pts, loin), 8, 500);
-    if (no !== essai) return;
+    var telecharger = (texte) => (part) => no === essai && (avancer(texte, part), true);
+    var t1 = "Téléchargement du relief de la zone (LiDAR de l'IGN)...";
+    avancer(t1);
+    var g1 = await ign.relief(p, cadre(pts, loin), 8, 500, telecharger(t1));
+    if (!g1 || no !== essai) return;
     var saut = Math.max(1, Math.floor(liste.length / 400));
     var pl1 = C.placer(g1, p.repere, vols, liste).filter((x, i) => i % saut === 0);
     var c1 = await C.cumuler(g1, pl1, pixels, () => no === essai);
@@ -729,16 +738,17 @@ async function calculer() {
       for (var i = 0; i < c.temps.length; i++)
         if (c.temps[i]) vus.push({ x: g1.x0 + (i % g1.w) * g1.pas, y: g1.y1 - Math.floor(i / g1.w) * g1.pas });
     });
-    avancer("Relief détaillé (LiDAR de l'IGN)...");
-    var g = await ign.relief(p, cadre(vus.concat(pts), 6 * g1.pas), 1, 1600);
-    if (no !== essai) return;
+    var t2 = "Téléchargement du relief détaillé (LiDAR de l'IGN)...";
+    avancer(t2, 0);
+    var g = await ign.relief(p, cadre(vus.concat(pts), 6 * g1.pas), 1, 1600, telecharger(t2));
+    if (!g || no !== essai) return;
     var r = { p: p, g: g, places: C.placer(g, p.repere, vols, liste), pixels: pixels, source: reglage.source };
     C.evaluer(g, vols, r.places);
     r.camsPresentes = C.CAMERAS.filter((c) => liste.some((x) => x.cam === c.v));
     if (!(await cumul(r, no))) return;
     montrer(r);
   } catch (e) {
-    if (no === essai) avancer(e.message, 0, true);
+    if (no === essai) avancer(e.message, 0, true, calculer);
   }
 }
 
