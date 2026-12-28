@@ -9,7 +9,7 @@ Cahier des charges v0.10, questionnaire inchangé (2.2).
 - Carte de couverture : seules les zones scannées sont colorées, et non plus tout ce qui passe devant la caméra. Cinq critères du responsable, tous exigés au départ : moins de 10 m/s, des arrêts réguliers, des caméras alternées, moins de 200 m au-dessus du sol survolé, moins de 200 m entre la caméra et le terrain vu.
 - Chaque critère se décoche et indique la part du temps qu'il écarte ; tout décocher redonne l'ancienne carte. Le choix est gardé avec la carte et partagé. Les cartes déjà enregistrées s'ouvrent avec les cinq critères.
 - Un point touché distingue « Scanné », « Pas scanné : passé à l'image » et « Pas regardé ». Sur la frise des vols, la bande des caméras est pâle quand les critères ne sont pas remplis. L'image enregistrée indique les critères.
-- Zone de vol entourée : le trajet hors de la zone n'est plus dessiné, et un message indique la durée gardée. Le filtre s'appliquait déjà aux couleurs, mais rien ne le montrait. « Entourer une autre zone » réaffiche tout le trajet, le temps du choix.
+- Zone de vol entourée : seul ce qui a été vu depuis la zone est coloré, et un message indique la durée gardée. Tous les trajets restent affichés, en trait léger hors de la zone. « Entourer une autre zone » recule la vue pour montrer tout le trajet, le temps du choix.
 
 ## 1.10.0 - 2026-12-25
 

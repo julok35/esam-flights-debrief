@@ -1162,9 +1162,8 @@ function cocherCameras() {
   });
 }
 
-/** Trajectoires : trait plein pendant la phase retenue, léger pendant l'aller et le retour. Une fois une zone entourée,
- * le trajet hors de la zone n'est plus dessiné, sauf si `tout` (choix d'une autre zone). */
-function tracer(tout) {
+/** Trajectoires, toujours entières : trait plein pendant la phase ou dans la zone retenue, léger ailleurs. */
+function tracer() {
   var pts = [];
   res.points = [];
   vols.forEach(function (v) {
@@ -1174,19 +1173,14 @@ function tracer(tout) {
     var liste = v.trajet
       .filter((m, i) => i % 3 === 0)
       .map((m) => ({ vol: v.numero, cam: 'large', f: 24, lat: m.lat, lon: m.lon, haut: m.haut, abs: m.abs, t: m.t }));
-    var masquer = !tout && reglage.phase === 'zone' && !!v.zone;
     var avant = -Infinity;
-    var trou = false;
     C.placer(res.g, res.p.repere, vols, liste).forEach(function (p) {
-      var dedans = pendant(ph, p.r.t);
-      if (dedans || !masquer) pts.push({ x: p.x, y: p.y, z: p.z, coupe: trou || p.r.t - avant > 60000, phase: dedans });
-      trou = masquer && !dedans;
+      pts.push({ x: p.x, y: p.y, z: p.z, coupe: p.r.t - avant > 60000, phase: pendant(ph, p.r.t) });
       res.points.push({ x: p.x, y: p.y, z: p.z, t: p.r.t, vol: v.numero });
       avant = p.r.t;
     });
   });
   scene.trajectoire(pts);
-  $('toile').dataset.trace = String(pts.length);
 }
 
 /** Repères posés sur la carte : décollages connus et point touché. */
@@ -1474,9 +1468,8 @@ function entourer() {
   var pts = null;
   vue.classList.add('trace');
   vue.appendChild(calque);
-  // Le trajet entier redevient visible ; s'il était réduit à une zone, la vue recule pour le montrer
+  // Vue déjà resserrée sur une zone : reculer pour montrer tout le trajet
   var vueAvant = null;
-  tracer(true);
   if (reglage.phase === 'zone') {
     vueAvant = scene.etat();
     var b = cadre(res.points, 0);
@@ -1486,7 +1479,6 @@ function entourer() {
   function finir() {
     vue.classList.remove('trace');
     calque.remove();
-    tracer();
     dessinerVols();
   }
   function annuler() {
@@ -1538,7 +1530,7 @@ function entourer() {
       minutes(coches.reduce((a, v) => a + dansZone(v), 0)) +
         ' de vol gardées sur ' +
         minutes(coches.reduce((a, v) => a + (v.fin - v.debut) / 1000, 0)) +
-        '. Le reste est masqué.'
+        '. Seul ce qui a été vu depuis la zone est coloré.'
     );
   });
 }
@@ -1594,7 +1586,7 @@ function dessinerVols() {
           {
             v: 'zone',
             l: 'Zone choisie',
-            aide: 'Seulement les moments où le drone était dans la zone que tu as entourée. Le reste du trajet est masqué. Les couleurs peuvent dépasser du tracé : depuis la zone, la caméra regardait aussi à côté.'
+            aide: 'Seul ce que le drone a vu depuis la zone que tu as entourée est coloré. Le reste du trajet reste affiché, en trait léger.'
           },
           { v: 'tout', l: 'Vol entier', aide: "Du début à la fin de l'enregistrement." }
         ],
