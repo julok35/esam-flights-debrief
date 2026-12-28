@@ -93,8 +93,46 @@ async function appel(url, signal) {
   return r;
 }
 
-async function altitudes(couche, bbox, w, h) {
-  var b = await (await appel(adresse(couche, 'image/x-bil;bits=32', bbox, w, h))).arrayBuffer();
+/* Une demande à l'IGN sur vingt environ reste sans réponse, alors que les autres arrivent en 1 à 2 secondes (mesuré le
+ * 2026-12-28), et le navigateur l'attend des minutes avant « Failed to fetch ». D'où des demandes courtes, coupées si rien
+ * n'arrive, et retentées. */
+var MUET = 8000; // millisecondes sans début de réponse ; plus long à chaque essai
+var DELAI = 45000; // millisecondes pour recevoir la suite
+var attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Télécharge une adresse, avec reprise : lire(réponse) rend le contenu. signal : abandon demandé par la page. */
+async function charger(url, lire, signal, essais) {
+  for (var n = 1; ; n++) {
+    var a = new AbortController();
+    var couper = () => a.abort();
+    var minuteur = setTimeout(couper, MUET * n);
+    if (signal) signal.addEventListener('abort', couper);
+    try {
+      var r = await appel(url, a.signal);
+      clearTimeout(minuteur);
+      minuteur = setTimeout(couper, DELAI);
+      return await lire(r);
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      if (n === essais && e.name === 'Error' && !e.cause) throw e; // refus du service, déjà expliqué
+      if (n === essais)
+        throw new Error(
+          "Les données de l'IGN ne sont pas arrivées en entier : connexion trop lente ou coupée, ou service de l'IGN en panne. Réessaie dans un moment.",
+          { cause: e }
+        );
+    } finally {
+      clearTimeout(minuteur);
+      if (signal) signal.removeEventListener('abort', couper);
+    }
+    await attendre(500 * n);
+  }
+}
+
+var MORCEAU = 400; // cases de côté : 640 Ko
+var ENSEMBLE = 4; // demandes simultanées
+
+async function altitudes(couche, bbox, w, h, arret) {
+  var b = await charger(adresse(couche, 'image/x-bil;bits=32', bbox, w, h), (r) => r.arrayBuffer(), arret, 4);
   if (b.byteLength !== w * h * 4) throw new Error("Relief illisible : réponse inattendue du service de l'IGN.");
   var z = new Float32Array(b);
   var vides = 0;
@@ -106,22 +144,49 @@ async function altitudes(couche, bbox, w, h) {
   return { z: z, vides: vides };
 }
 
-/** Relief d'une emprise du plan local : LiDAR HD, complété par le RGE ALTI là où le LiDAR n'est pas encore publié. */
-export async function relief(p, b, pasMin, casesMax) {
+/** Relief d'une emprise du plan local : LiDAR HD, complété par le RGE ALTI là où le LiDAR n'est pas encore publié.
+ * suivre(part reçue, de 0 à 1) ; s'il rend false, le téléchargement s'arrête et relief() rend null. */
+export async function relief(p, b, pasMin, casesMax, suivre) {
   var pas = Math.max(pasMin, Math.max(b[2] - b[0], b[3] - b[1]) / casesMax);
   var w = Math.ceil((b[2] - b[0]) / pas);
   var h = Math.ceil((b[3] - b[1]) / pas);
-  var e = [b[0], b[3] - h * pas, b[0] + w * pas, b[3]];
-  var bbox = p.emprise(e);
-  var a = await altitudes(LIDAR, bbox, w, h);
-  if (a.vides) {
-    var c = await altitudes(RGE, bbox, w, h);
-    for (var i = 0; i < a.z.length; i++) if (a.z[i] !== a.z[i]) a.z[i] = c.z[i];
+  var z = new Float32Array(w * h);
+  var morceaux = [];
+  for (var y = 0; y < h; y += MORCEAU)
+    for (var x = 0; x < w; x += MORCEAU)
+      morceaux.push({ x: x, y: y, w: Math.min(MORCEAU, w - x), h: Math.min(MORCEAU, h - y) });
+  var total = morceaux.length;
+  var arret = new AbortController();
+  var recus = 0;
+  var vides = 0;
+  async function suite() {
+    for (var m; !arret.signal.aborted && (m = morceaux.shift());) {
+      var haut = b[3] - m.y * pas;
+      var gauche = b[0] + m.x * pas;
+      var bbox = p.emprise([gauche, haut - m.h * pas, gauche + m.w * pas, haut]);
+      var a = await altitudes(LIDAR, bbox, m.w, m.h, arret.signal);
+      vides += a.vides;
+      if (a.vides) {
+        var c = await altitudes(RGE, bbox, m.w, m.h, arret.signal);
+        for (var i = 0; i < a.z.length; i++) if (a.z[i] !== a.z[i]) a.z[i] = c.z[i];
+      }
+      for (var j = 0; j < m.h; j++) z.set(a.z.subarray(j * m.w, (j + 1) * m.w), (m.y + j) * w + m.x);
+      recus += 1;
+      if (suivre && suivre(recus / total) === false) arret.abort();
+    }
   }
+  try {
+    await Promise.all(Array.from({ length: Math.min(ENSEMBLE, total) }, suite));
+  } catch (e) {
+    if (arret.signal.aborted) return null;
+    arret.abort(); // un morceau manque : inutile de continuer les autres
+    throw e;
+  }
+  if (arret.signal.aborted) return null;
   var zmin = Infinity;
-  for (var j = 0; j < a.z.length; j++) if (a.z[j] < zmin) zmin = a.z[j];
+  for (var k = 0; k < z.length; k++) if (z[k] < zmin) zmin = z[k];
   if (zmin === Infinity) throw new Error("Pas de relief IGN pour cette zone : la carte ne fonctionne qu'en France.");
-  return { w: w, h: h, pas: pas, x0: e[0], y1: e[3], z: a.z, zmin: zmin, lidar: 1 - a.vides / a.z.length };
+  return { w: w, h: h, pas: pas, x0: b[0], y1: b[3], z: z, zmin: zmin, lidar: 1 - vides / z.length };
 }
 
 var MONDE = Math.PI * R; // demi-largeur de la projection
@@ -160,7 +225,7 @@ export async function image(fond, p, b, finesse, signal) {
   for (var j = 0; j < c.h; j++) for (var i = 0; i < c.w; i++) taches.push(tuile(i, j));
   async function tuile(i, j) {
     try {
-      var r = await appel(
+      var photo = await charger(
         WMTS +
           '?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&LAYER=' +
           f.couche +
@@ -174,11 +239,13 @@ export async function image(fond, p, b, finesse, signal) {
           (c.n + j) +
           '&TILECOL=' +
           (c.o + i),
-        signal
+        (r) => r.blob(),
+        signal,
+        2
       );
-      d.drawImage(await createImageBitmap(await r.blob()), i * 256, j * 256);
+      d.drawImage(await createImageBitmap(photo), i * 256, j * 256);
     } catch (err) {
-      if (err.name === 'AbortError') throw err;
+      if (signal && signal.aborted) throw err;
       ratees += 1; // tuile absente (bord de couverture) : la case reste grise
     }
   }

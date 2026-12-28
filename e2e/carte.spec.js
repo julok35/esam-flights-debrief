@@ -205,13 +205,17 @@ test('carte de couverture : déplacer, tourner et zoomer changent la vue sans la
   await change(() => page.click('#btnPlus'));
 });
 
-test('carte de couverture : IGN injoignable, message clair et nouvel essai possible', async ({ page }) => {
+test('carte de couverture : IGN injoignable, message clair, puis « Réessayer » ouvre la carte', async ({ page }) => {
   await page.route('https://data.geopf.fr/**', (r) => r.abort());
   await page.goto('/carte.html');
   await page.setInputFiles('#fichiers', [fichier('DJI_1_0001_S.SRT', srt(VOL, 'S'))]);
   await page.click('#calculer');
-  await expect(page.locator('#z-etat')).toContainText('ne répondent pas');
-  await expect(page.locator('#calculer')).toBeEnabled();
+  await expect(page.locator('#z-etat')).toContainText('ne sont pas arrivées en entier', { timeout: 15000 });
+  await page.unroute('https://data.geopf.fr/**');
+  await ign(page);
+  await page.click('#reessayer');
+  await prete(page);
+  await expect(page.locator('#z-etat')).toBeHidden();
 });
 
 test('carte de couverture : page servie hors ligne par le cache de l’appli', async ({ page, context }) => {
