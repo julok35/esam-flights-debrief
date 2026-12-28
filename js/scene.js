@@ -14,7 +14,7 @@ precision highp float;
 in vec2 w; out vec4 o;
 uniform vec4 cadre, cadreF, cadreD; // ouest, nord, largeur, hauteur
 uniform sampler2D fond, detail, zones;
-uniform bool avecFond, avecDetail, parCamera;
+uniform bool avecFond, avecDetail, parCamera, degrade;
 uniform vec3 couleurs[5]; uniform float seuils[5]; uniform float opacite;
 void main() {
   vec2 uv = vec2((w.x - cadre.x) / cadre.z, (cadre.y - w.y) / cadre.w);
@@ -34,7 +34,9 @@ void main() {
     if (z.a > m) { k = couleurs[3]; }
   } else {
     float v = z.r / max(z.g, 0.004);
-    for (int i = 0; i < 4; i++) if (v >= seuils[i]) k = couleurs[i + 1];
+    // Dégradé : v va de 0 à 1 d'un bout à l'autre des cinq couleurs. Sinon, une couleur par classe.
+    if (degrade) for (int i = 0; i < 4; i++) k = mix(k, couleurs[i + 1], clamp(v * 4.0 - float(i), 0.0, 1.0));
+    else for (int i = 0; i < 4; i++) if (v >= seuils[i]) k = couleurs[i + 1];
   }
   float l = max(fwidth(vu), 0.0005);
   float dedans = smoothstep(-0.7, 0.7, (vu - 0.5) / l);
@@ -174,7 +176,7 @@ export function creerScene(toile, g, on) {
     redessiner();
   }
   var opacite = 0.5;
-  var zones = { couleurs: new Float32Array(15), seuils: new Float32Array(5).fill(9), camera: false };
+  var zones = { couleurs: new Float32Array(15), seuils: new Float32Array(5).fill(9), mode: 'classes' };
 
   /* ----- Trajectoire ----- */
   var vaoTrace = gl.createVertexArray();
@@ -327,7 +329,8 @@ export function creerScene(toile, g, on) {
     gl.uniform1i(sol.u('zones'), 2);
     gl.uniform1i(sol.u('avecFond'), cadreF ? 1 : 0);
     gl.uniform1i(sol.u('avecDetail'), cadreD ? 1 : 0);
-    gl.uniform1i(sol.u('parCamera'), zones.camera ? 1 : 0);
+    gl.uniform1i(sol.u('parCamera'), zones.mode === 'camera' ? 1 : 0);
+    gl.uniform1i(sol.u('degrade'), zones.mode === 'degrade' ? 1 : 0);
     gl.uniform3fv(sol.u('couleurs'), zones.couleurs);
     gl.uniform1fv(sol.u('seuils'), zones.seuils);
     gl.uniform1f(sol.u('opacite'), opacite);
@@ -532,14 +535,14 @@ export function creerScene(toile, g, on) {
       if (img) charger(1, img);
       else redessiner();
     },
-    /** Zones : octets RGBA de la taille du relief, couleurs [r, g, b] (0 à 255), seuils codés ; camera : une caméra
-     * par canal. */
-    zones: function (octets, couleurs, seuils, camera) {
+    /** Zones : octets RGBA de la taille du relief, couleurs [r, g, b] (0 à 255). mode 'classes' : valeurs et seuils
+     * codés ; 'camera' : une caméra par canal ; 'degrade' : valeurs de 0 à 1, cinq couleurs fondues. */
+    zones: function (octets, couleurs, seuils, mode) {
       zones.couleurs.fill(0);
       couleurs.forEach((c, n) => c.forEach((v, q) => (zones.couleurs[n * 3 + q] = v / 255)));
       zones.seuils.fill(9);
       (seuils || []).forEach((v, n) => (zones.seuils[n] = v));
-      zones.camera = camera;
+      zones.mode = mode;
       charger(2, octets, g.w, g.h);
     },
     /** Trajectoires : liste de points { x, y, z, coupe, phase } ; coupe : pas de trait depuis le point précédent. */

@@ -697,6 +697,43 @@ export function fusionner(parts) {
   return { couches: Object.values(couches), grossissement: Object.values(gros) };
 }
 
+/* ---------- Dégradé, de la zone la moins regardée à la plus regardée ---------- */
+
+/** Bornes du dégradé pour une durée par case (secondes, 0 : pas vue) : { min, max }, ou null si rien n'a été vu.
+ * Les 2 % de cases extrêmes, de chaque côté, sont ramenées aux bornes : sans cela, un seul point fixé longtemps
+ * laisserait tout le reste en bleu. */
+export function bornesDegrade(val) {
+  var PAR = 256; // finesse : 256 classes par doublement de durée
+  var classes = new Uint32Array(20 * PAR);
+  var n = 0;
+  for (var i = 0; i < val.length; i++)
+    if (val[i] > 0) {
+      classes[Math.min(classes.length - 1, Math.round(Math.log2(1 + val[i]) * PAR))] += 1;
+      n += 1;
+    }
+  if (!n) return null;
+  function rang(part) {
+    var s = 0;
+    for (var k = 0; k < classes.length; k++) {
+      s += classes[k];
+      if (s > part * n) return Math.pow(2, k / PAR) - 1;
+    }
+    return Math.pow(2, k / PAR) - 1;
+  }
+  return { min: rang(0.02), max: rang(0.98) };
+}
+/** Rend la fonction qui place une durée dans le dégradé, de 0 (la moins regardée) à 1 (la plus regardée). Échelle logarithmique : passer
+ * de 5 à 10 s compte autant que de 1 à 2 min. */
+export function degre(b) {
+  var a = Math.log2(1 + b.min);
+  var l = Math.log2(1 + b.max) - a;
+  return (v) => (l > 0 ? Math.min(1, Math.max(0, (Math.log2(1 + v) - a) / l)) : 1);
+}
+/** Durée au milieu du dégradé. */
+export function milieuDegrade(b) {
+  return Math.sqrt((1 + b.min) * (1 + b.max)) - 1;
+}
+
 /* ---------- Zone scannée ---------- */
 
 /* Passer à l'image ne suffit pas : une zone est scannée quand le vol a l'allure d'une recherche. Critères donnés par le

@@ -4,6 +4,7 @@
  * (ign.js) et, si l'utilisateur est connecté, les cartes vers Supabase (cloud.js).
  * Adresses : #c=<carte> ouvre une carte enregistrée ; #debrief=<fiche> ouvre la carte de ce debrief, ou en prépare une. */
 import { $, h, toast, frDate } from './util.js';
+import { APP_VERSION } from './version.js';
 import * as C from './couverture.js';
 import * as ign from './ign.js';
 import { parallele, arreter } from './calcul.js';
@@ -27,6 +28,14 @@ var ZOOMS = [
   { max: 15, l: 'x7 à x15', c: [250, 188, 60] },
   { max: 40, l: 'x15 à x40', c: [205, 122, 12] },
   { max: Infinity, l: 'plus de x40', c: [116, 58, 0] }
+];
+// Dégradé de la zone la moins regardée (bleu) à la plus regardée (rouge), étiré sur les durées de la carte affichée
+var DEGRADE = [
+  [30, 80, 220],
+  [70, 185, 225],
+  [255, 230, 90],
+  [248, 140, 30],
+  [215, 20, 25]
 ];
 var COULEURS = { thermique: [230, 51, 42], zoom: [255, 212, 0], large: [42, 120, 214], inconnue: [235, 235, 235] };
 var rgb = (c) => 'rgb(' + c.join(',') + ')';
@@ -65,7 +74,12 @@ var zones = {};
 /** Un seul choix possible : boutons accolés. Chaque option peut avoir une explication, affichée quand elle est choisie. */
 function segments(nom, titre, options, get, set) {
   var aide = h('p', { class: 'seg-aide' });
-  var boite = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': titre, id: 'f-' + nom });
+  var boite = h('div', {
+    class: 'seg' + (options.length > 3 ? ' n4' : ''),
+    role: 'radiogroup',
+    'aria-label': titre,
+    id: 'f-' + nom
+  });
   function dessiner() {
     boite.textContent = '';
     options.forEach(function (o) {
@@ -877,6 +891,11 @@ function montrer(r) {
         'Que montrent les couleurs ?',
         [
           { v: 'temps', l: 'Durée', aide: 'Combien de temps chaque zone a été regardée.' },
+          {
+            v: 'degrade',
+            l: 'Dégradé',
+            aide: "Du bleu, les zones les moins regardées, au rouge, les plus regardées. Les durées de toutes les caméras cochées s'additionnent. L'échelle s'adapte à cette carte : pour comparer deux interventions, prends «\u00a0Durée\u00a0»."
+          },
           { v: 'camera', l: 'Caméra', aide: 'La caméra qui a regardé chaque zone le plus longtemps.' },
           {
             v: 'zoom',
@@ -1084,6 +1103,7 @@ function composer() {
   var px = new Uint8Array(n * 4);
   var classes = classesAffichees();
   var parCamera = reglage.teinte === 'camera';
+  var degrade = reglage.teinte === 'degrade';
   var i;
   if (parCamera) {
     var ordre = C.CAMERAS.map((c) => c.v);
@@ -1110,11 +1130,11 @@ function composer() {
       px,
       ordre.map((v) => COULEURS[v]),
       null,
-      true
+      'camera'
     );
   } else {
     var val = new Float32Array(n);
-    if (reglage.teinte === 'temps')
+    if (reglage.teinte === 'temps' || degrade)
       actives.forEach(function (c) {
         for (var q = 0; q < n; q++) val[q] += c.temps[q] / 100;
       });
@@ -1122,20 +1142,38 @@ function composer() {
       res.cumul.grossissement.forEach(function (z) {
         if (num.has(z.vol)) for (var q = 0; q < n; q++) if (z.max[q] > val[q]) val[q] = z.max[q];
       });
+    if (degrade) res.bornes = C.bornesDegrade(val);
+    var octet = degrade ? res.bornes && C.degre(res.bornes) : coder;
     for (i = 0; i < n; i++)
       if (val[i] > 0) {
-        px[4 * i] = Math.round(255 * coder(val[i]));
+        px[4 * i] = Math.round(255 * octet(val[i]));
         px[4 * i + 1] = 255;
       }
     scene.zones(
       px,
-      classes.map((c) => c.c),
+      degrade ? DEGRADE : classes.map((c) => c.c),
       classes.slice(0, -1).map((c) => coder(c.max)),
-      false
+      degrade ? 'degrade' : 'classes'
     );
   }
   var l = $('legende');
   l.textContent = '';
+  if (degrade && res.bornes) {
+    var barre = h('i');
+    barre.style.background = 'linear-gradient(to right, ' + DEGRADE.map(rgb).join(', ') + ')';
+    l.appendChild(
+      h(
+        'li',
+        { class: 'degrade' },
+        barre,
+        h(
+          'span',
+          null,
+          reperesDegrade().map((t) => h('span', null, t))
+        )
+      )
+    );
+  }
   classes.forEach(function (x) {
     var c = h('i');
     c.style.background = rgb(x.c);
@@ -1145,7 +1183,15 @@ function composer() {
   chiffres();
   parts();
 }
+/** Durées écrites sous le dégradé : aux deux bouts et au milieu. */
+function reperesDegrade() {
+  var b = res.bornes;
+  var t = (s) => (s < 1 ? '< 1 s' : duree(s));
+  if (t(b.min) === t(b.max)) return [t(b.min)];
+  return [b.min < 1 ? t(b.min) : '≤ ' + t(b.min), t(C.milieuDegrade(b)), '≥ ' + t(b.max)];
+}
 function classesAffichees() {
+  if (reglage.teinte === 'degrade') return [];
   if (reglage.teinte === 'temps') return DUREES;
   if (reglage.teinte === 'zoom') return ZOOMS;
   return res.camsPresentes.filter((c) => cams.has(c.v)).map((c) => ({ l: c.l, c: COULEURS[c.v] }));
@@ -1793,7 +1839,8 @@ function enregistrer() {
     lignes[lignes.length - 1].push({ x: x, k: k });
     x += l;
   });
-  img.height = t.height + Math.round(u * ((criteres.size ? 6.1 : 4.6) + 1.8 * lignes.length));
+  var degrade = reglage.teinte === 'degrade' && res.bornes;
+  img.height = t.height + Math.round(u * ((criteres.size ? 6.1 : 4.6) + (degrade ? 2.8 : 1.8 * lignes.length)));
   c.fillStyle = '#FFFFFF';
   c.fillRect(0, 0, img.width, img.height);
   c.drawImage(t, 0, 0);
@@ -1830,6 +1877,21 @@ function enregistrer() {
       c.fillText(e.k.l, e.x + u * 2, y + u * 0.9);
     });
   });
+  if (degrade) {
+    var yd = t.height + u * (criteres.size ? 5.7 : 4.2);
+    var ld = Math.min(img.width - 2 * u, u * 36);
+    var fondu = c.createLinearGradient(u, 0, u + ld, 0);
+    DEGRADE.forEach((k, i) => fondu.addColorStop(i / (DEGRADE.length - 1), rgb(k)));
+    c.fillStyle = fondu;
+    c.fillRect(u, yd, ld, u);
+    c.strokeStyle = '#444C58';
+    c.strokeRect(u, yd, ld, u);
+    c.fillStyle = '#111111';
+    reperesDegrade().forEach(function (r, i, tous) {
+      var part = tous.length > 1 ? i / (tous.length - 1) : 0;
+      c.fillText(r, u + part * (ld - c.measureText(r).width), yd + u * 2.2);
+    });
+  }
   img.toBlob(function (b) {
     var url = URL.createObjectURL(b);
     var a = h('a', {
@@ -1841,6 +1903,7 @@ function enregistrer() {
   }, 'image/png');
 }
 
+$('ver').textContent = 'v' + APP_VERSION;
 depot();
 fetch('questionnaire.json')
   .then((r) => r.json())
