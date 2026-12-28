@@ -72,7 +72,7 @@ test('carte de couverture : deux vols, caméra affichée, filtres, point vu et r
   // Le détail d'un point cite la vidéo et l'instant
   await page.focus('#toile');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#detail')).toContainText('Regardé ');
+  await expect(page.locator('#detail')).toContainText('Scanné ');
   await expect(page.locator('#detail')).toContainText('DJI_20261205100000_0001_S.MP4');
 
   // Couleurs et caméras
@@ -92,6 +92,45 @@ test('carte de couverture : deux vols, caméra affichée, filtres, point vu et r
   await expect(page.locator('#btn3d')).toHaveText('2D');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(erreurs).toEqual([]);
+});
+
+test('zone scannée : critères cochés au départ, passage rapide écarté, choix gardé avec la carte', async ({ page }) => {
+  await ign(page);
+  await page.goto('/carte.html');
+  // Recherche au point de départ, puis 600 m à 15 m/s caméra allumée, puis recherche sur place
+  var vol = {
+    ...VOL,
+    etapes: [
+      { s: 20, x: 0, y: 0, haut: 80, cap: 0, site: -80, ecran: 'large' },
+      { s: 20, x: 0, y: 0, haut: 80, cap: 0, site: -80, ecran: 'thermique' },
+      { s: 40, x: 600, y: 0, haut: 80, cap: 0, site: -80, ecran: 'large' },
+      { s: 40, x: 600, y: 0, haut: 80, cap: 0, site: -80, ecran: 'thermique' }
+    ]
+  };
+  await page.setInputFiles('#fichiers', [fichier('DJI_1_0001_S.SRT', srt(vol, 'S'))]);
+  await page.click('#calculer');
+  await prete(page);
+  await page.click('#f-phase [data-v="tout"]');
+  await expect(page.locator('#toile')).toHaveAttribute('data-calculs', '1');
+  await expect(page.locator('#criteres input:checked')).toHaveCount(5);
+  await expect(page.locator('#part-vitesse')).toHaveText('écarte 33 % du temps');
+  await expect(page.locator('#part-arrets')).toHaveText('écarte 0 % du temps');
+  await expect(page.locator('#compte')).toContainText('Compté : 67 %');
+  await expect(page.locator('.frise')).toHaveCount(0);
+
+  // Milieu du transit : passé à l'image, pas scanné ; compté dès que le critère de vitesse est décoché
+  await page.click('#btn3d');
+  await page.focus('#toile');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#detail')).toContainText("Pas scanné : passé à l'image");
+  await page.locator('#criteres [data-v="vitesse"]').uncheck();
+  await expect(page.locator('#compte')).toContainText('Compté : 100 %');
+  await expect(page.locator('#detail strong').first()).toContainText(/^Scanné /);
+
+  await page.reload();
+  await prete(page);
+  await expect(page.locator('#criteres input:checked')).toHaveCount(4);
+  await expect(page.locator('#criteres [data-v="vitesse"]')).not.toBeChecked();
 });
 
 test('carte de couverture : bornes de la recherche déplacées, puis réglage automatique retrouvé', async ({ page }) => {

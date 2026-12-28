@@ -5,9 +5,15 @@ import { cumuler, fusionner } from './couverture.js';
 if (typeof WorkerGlobalScope !== 'undefined')
   self.onmessage = async function (e) {
     var d = e.data;
-    var r = await cumuler(d.g, d.places, d.pixels, function (f) {
-      self.postMessage({ part: f });
-    });
+    var r = await cumuler(
+      d.g,
+      d.places,
+      d.pixels,
+      function (f) {
+        self.postMessage({ part: f });
+      },
+      d.max
+    );
     self.postMessage(
       { fini: r },
       r.couches.map((c) => c.temps.buffer).concat(r.grossissement.map((z) => z.max.buffer))
@@ -22,7 +28,7 @@ export function arreter() {
 }
 
 /** Même résultat que cumuler(), réparti sur les cœurs disponibles. suivre(part faite, de 0 à 1). */
-export function parallele(g, places, pixels, suivre) {
+export function parallele(g, places, pixels, suivre, max) {
   arreter();
   var n = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1), Math.ceil(places.length / 50) || 1);
   var parts = new Array(n).fill(0);
@@ -43,7 +49,7 @@ export function parallele(g, places, pixels, suivre) {
           parts[i] = e.data.part;
           suivre(parts.reduce((a, b) => a + b, 0) / n);
         };
-        w.postMessage({ g: g, places: lot, pixels: pixels });
+        w.postMessage({ g: g, places: lot, pixels: pixels, max: max });
       });
     })
   ).then(fusionner);

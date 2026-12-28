@@ -15,7 +15,7 @@ Sur le téléphone, ouvrir ce lien puis « Ajouter à l'écran d'accueil » pour
 - Export par copie, fichier .md ou partage natif (vers Obsidian sur Android) ; reprise d'une note par collage ou fichier.
 - **Historique** : recherche (y compris dans les textes libres), filtres par état et par année, consultation d'une fiche en lecture.
 - **Tableau de bord** : indicateurs clés avec leur tendance, évolution dans le temps, ce qui revient d'un debrief à l'autre (par thème, avec les debriefs concernés), fiches à vérifier, répartition des réponses de chaque question.
-- **Carte de couverture** : zones regardées par la caméra, temps passé, zoom, thermique ou grand angle, à partir des SRT et des logs de vol (Airdata ou Open DroneLog), sur le relief LiDAR HD de l'IGN, en 3D. Voir [docs/CARTE_COUVERTURE.md](docs/CARTE_COUVERTURE.md).
+- **Carte de couverture** : zones scannées par la caméra (vol lent, proche, avec arrêts et caméras alternées), temps passé, zoom, thermique ou grand angle, à partir des SRT et des logs de vol (Airdata ou Open DroneLog), sur le relief LiDAR HD de l'IGN, en 3D. Voir [docs/CARTE_COUVERTURE.md](docs/CARTE_COUVERTURE.md).
 - **Import groupé** de notes Obsidian déjà exportées : plusieurs fichiers ou un dossier entier.
 - **Synchronisation facultative entre appareils** avec Supabase (connexion par code reçu par e-mail) : voir [docs/SUPABASE.md](docs/SUPABASE.md).
 - Installable sur l'écran d'accueil, fonctionne sans réseau après une première ouverture. Sans synchronisation activée, aucune donnée ne quitte le téléphone sans export volontaire.

@@ -2,7 +2,8 @@
  * pour ne pas toucher à celle des fiches. Deux tables : « cartes » (titre, vols, debrief relié, bornes de recherche :
  * léger, lu en liste) et « donnees » (trajectoires compactées, lues à l'ouverture d'une carte seulement).
  * Une carte : { carte_id, cree, maj, titre, jour, debrief_id, vols: [{ debut, fin }], phases: [{ debut, fin, de, a }],
- * zone: [{ debut, fin, moments }] ou null, compter: 'recherche', 'zone' ou 'tout', donnees_id }. Synchronisation : cloud.js, table « cartes ». */
+ * zone: [{ debut, fin, moments }] ou null, compter: 'recherche', 'zone' ou 'tout',
+ * criteres: [clés de CRITERES appliquées] (absent : toutes), donnees_id }. Synchronisation : cloud.js, table « cartes ». */
 import { uid } from './model.js';
 
 var DB = 'esam-cartes';

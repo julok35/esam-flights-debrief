@@ -44,6 +44,7 @@ var reglage = {
 };
 var cams = new Set(C.CAMERAS.map((c) => c.v)); // caméras cochées
 var num = new Set(); // vols cochés
+var criteres = new Set(C.CRITERES); // ce qu'il faut pour qu'une zone compte comme scannée
 var res = null; // résultat du dernier calcul
 var scene = null;
 var point = null; // point touché
@@ -113,6 +114,7 @@ function duree(s) {
   s = Math.round(s);
   return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + String(s % 60).padStart(2, '0') + ' s' : '');
 }
+var pourcent = (x) => (x > 0 && x < 0.01 ? 'moins de 1' : Math.round(100 * x)) + ' %';
 var minutes = (s) => (s < 60 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min');
 
 /* ---------- Dépôt des fichiers ---------- */
@@ -227,14 +229,16 @@ function preparerVols() {
     v.trajet = C.trajet(v);
   });
   reglage.phase = 'recherche';
+  criteres = new Set(C.CRITERES);
   num = new Set(vols.map((v) => v.numero));
   var s = fichiers.srts.some((x) => x.suffixe === 'S');
   reglage.source = s || !fichiers.srts.length ? 'ecran' : 'enregistre';
 }
-/** Choix du pilote gardés avec la carte : bornes, zone de vol, partie des vols à compter. */
+/** Choix du pilote gardés avec la carte : bornes, zone de vol, partie des vols à compter, critères. */
 function reprendre(c) {
   K.appliquerPhases(vols, c.phases);
   K.appliquerZone(vols, c.zone);
+  if (c.criteres) criteres = new Set(c.criteres);
   reglage.phase = c.compter === 'tout' || (c.compter === 'zone' && c.zone) ? c.compter : 'recherche';
 }
 function masquer(liste) {
@@ -634,11 +638,21 @@ function lier(choisir) {
   });
 }
 
-/** Bornes déplacées, zone entourée et partie des vols à compter : gardées avec la carte. */
+/** Bornes déplacées, zone entourée, partie des vols à compter et critères : gardés avec la carte. */
 function garderChoix() {
   if (!carte) return;
-  var n = { phases: K.phasesModifiees(vols), zone: K.zoneDe(vols), compter: reglage.phase };
-  var a = { phases: carte.phases || [], zone: carte.zone || null, compter: carte.compter || 'recherche' };
+  var n = {
+    phases: K.phasesModifiees(vols),
+    zone: K.zoneDe(vols),
+    compter: reglage.phase,
+    criteres: C.CRITERES.filter((k) => criteres.has(k))
+  };
+  var a = {
+    phases: carte.phases || [],
+    zone: carte.zone || null,
+    compter: carte.compter || 'recherche',
+    criteres: carte.criteres || C.CRITERES
+  };
   if (JSON.stringify(n) === JSON.stringify(a)) return;
   Object.assign(carte, n);
   enregistrerCarte();
@@ -719,6 +733,7 @@ async function calculer() {
     var g = await ign.relief(p, cadre(vus.concat(pts), 6 * g1.pas), 1, 1600);
     if (no !== essai) return;
     var r = { p: p, g: g, places: C.placer(g, p.repere, vols, liste), pixels: pixels, source: reglage.source };
+    C.evaluer(g, vols, r.places);
     r.camsPresentes = C.CAMERAS.filter((c) => liste.some((x) => x.cam === c.v));
     if (!(await cumul(r, no))) return;
     montrer(r);
@@ -727,16 +742,28 @@ async function calculer() {
   }
 }
 
-/** Cumul des regards de la phase choisie sur un relief déjà chargé. */
+/** Cumul des regards de la phase choisie qui remplissent les critères, sur un relief déjà chargé. */
 async function cumul(r, no) {
-  r.actifs = retenusPlaces(r.places);
-  var c = await parallele(r.g, r.actifs, r.pixels, function (f) {
-    if (no === essai) avancer('Projection de la caméra sur le relief...', f);
-  });
+  var phase = retenusPlaces(r.places);
+  var actifs = phase.filter((p) => scanne(p.r));
+  var max = criteres.has('distance') ? C.SEUILS.distance : 0;
+  var c = await parallele(
+    r.g,
+    actifs,
+    r.pixels,
+    function (f) {
+      if (no === essai) avancer('Projection de la caméra sur le relief...', f);
+    },
+    max
+  );
   if (no !== essai) return false;
-  r.cumul = c;
+  Object.assign(r, { cumul: c, phase: phase, actifs: actifs, max: max });
   zones.etat.hidden = true;
   return true;
+}
+/** Ce regard remplit-il les critères cochés ? La distance se juge ensuite, case par case. */
+function scanne(r) {
+  return !r.manque.some((k) => criteres.has(k));
 }
 function retenusPlaces(places) {
   var ok = new Set(retenus(places.map((p) => p.r)));
@@ -830,6 +857,7 @@ function montrer(r) {
   );
   zones.carte.appendChild(h('p', { class: 'hint gestes', id: 'gestes' }));
   zones.carte.appendChild(h('div', { id: 'detail', 'aria-live': 'polite' }));
+  zones.carte.appendChild(blocCriteres());
   zones.carte.appendChild(
     h(
       'div',
@@ -893,6 +921,73 @@ window.addEventListener('resize', function () {
     nette();
   }
 });
+
+/** Ce qu'il faut pour qu'une zone compte comme scannée : une case par critère, avec la part du temps qu'il écarte. */
+var TEXTES = {
+  vitesse: ['Drone lent', 'moins de ' + C.SEUILS.vitesse + ' m/s'],
+  arrets: ['Arrêts réguliers', "un arrêt d'au moins 3 s dans la minute d'avant ou d'après"],
+  cameras: ['Caméras alternées', "au moins deux parmi grand angle, thermique et zoom, à moins d'une minute"],
+  sol: ['Drone près du sol', 'moins de ' + C.SEUILS.sol + ' m au-dessus du terrain survolé'],
+  distance: ['Terrain proche', 'moins de ' + C.SEUILS.distance + ' m entre la caméra et la zone vue']
+};
+function blocCriteres() {
+  return h(
+    'div',
+    { class: 'q' },
+    h(
+      'div',
+      { class: 'f' },
+      h('p', { class: 'f-l' }, 'Quand une zone compte-t-elle comme scannée ?'),
+      h(
+        'div',
+        { id: 'criteres', class: 'coches criteres' },
+        C.CRITERES.map((k) =>
+          coche(
+            'critere',
+            k,
+            criteres,
+            h(
+              'span',
+              null,
+              h('strong', null, TEXTES[k][0]),
+              h('small', { class: 'part', id: 'part-' + k }),
+              h('small', null, TEXTES[k][1])
+            ),
+            function () {
+              dessinerVols();
+              recumuler();
+            }
+          )
+        )
+      ),
+      h('p', { class: 'seg-aide', id: 'compte', role: 'status' })
+    )
+  );
+}
+/** Sans SRT du flux Screen, l'alternance des caméras ne peut pas être vérifiée. */
+var ecranConnu = () => fichiers.srts.some((s) => s.suffixe === 'S');
+/** Part du temps de vol comptée, et part écartée par chaque critère pris seul. */
+function parts() {
+  var l = res.phase.filter((p) => num.has(p.r.vol));
+  var somme = (f) => l.reduce((s, p) => s + (f(p.r) ? p.r.dt : 0), 0);
+  var tout = somme(() => true);
+  C.CRITERES.forEach(function (k) {
+    var e = $('part-' + k);
+    if (k === 'distance' || !tout) return void (e.textContent = '');
+    e.textContent =
+      k === 'cameras' && !ecranConnu()
+        ? 'non vérifié, faute de SRT du flux Screen (fichier _S)'
+        : 'écarte ' + pourcent(somme((r) => r.manque.indexOf(k) >= 0) / tout) + ' du temps';
+  });
+  var garde = tout ? somme(scanne) / tout : 0;
+  $('compte').textContent = !tout
+    ? ''
+    : !garde
+      ? 'Aucun moment ne remplit tous ces critères : la carte est vide. Décoche celui qui écarte le plus.'
+      : 'Compté : ' +
+        pourcent(garde) +
+        " du temps de vol retenu. Tout décocher montre tout ce qui est passé à l'image.";
+}
 
 /** Cadrage de départ : là où l'essentiel du temps a été passé. Un coup d'oeil au loin ne doit pas tout rapetisser. */
 function emprise() {
@@ -1038,6 +1133,7 @@ function composer() {
   });
   cocherCameras();
   chiffres();
+  parts();
 }
 function classesAffichees() {
   if (reglage.teinte === 'temps') return DUREES;
@@ -1066,7 +1162,7 @@ function cocherCameras() {
   });
 }
 
-/** Trajectoires : trait plein pendant la phase retenue, léger pendant l'aller et le retour. */
+/** Trajectoires, toujours entières : trait plein pendant la phase ou dans la zone retenue, léger ailleurs. */
 function tracer() {
   var pts = [];
   res.points = [];
@@ -1118,13 +1214,19 @@ function detail(x, y) {
   point = { x: x, y: y };
   scene.dessiner();
   var ll = res.p.inverse(x, y);
-  var l = C.passages(
-    res.g,
-    res.actifs.filter((p) => cams.has(p.r.cam) && num.has(p.r.vol)),
-    x,
-    y,
-    res.pixels
-  );
+  var cherche = (places, max) =>
+    C.passages(
+      res.g,
+      places.filter((p) => cams.has(p.r.cam) && num.has(p.r.vol)),
+      x,
+      y,
+      res.pixels,
+      max
+    );
+  var l = cherche(res.actifs, res.max);
+  // Rien de scanné ici : le dire, sans cacher que la caméra y est passée
+  var scannee = l.length > 0;
+  if (!scannee) l = cherche(res.phase, 0);
   var d = $('detail');
   d.textContent = '';
   var total = l.reduce((a, q) => a + q.duree, 0);
@@ -1138,7 +1240,13 @@ function detail(x, y) {
         h(
           'strong',
           null,
-          l.length ? 'Regardé ' + duree(Math.max(1, total)) + ', en ' + l.length + ' fois' : 'Pas regardé'
+          !l.length
+            ? 'Pas regardé'
+            : (scannee ? (criteres.size ? 'Scanné ' : 'Regardé ') : "Pas scanné : passé à l'image ") +
+                duree(Math.max(1, total)) +
+                ', en ' +
+                l.length +
+                ' fois'
         ),
         h('button', { type: 'button', class: 'rond petit', 'aria-label': 'Fermer', onclick: fermer }, '×')
       ),
@@ -1228,16 +1336,20 @@ function frise(v) {
   });
   s.appendChild(svg('path', { d: d + 'L' + der.toFixed(1) + ' 60Z', class: 'profil' }));
   var avant = null;
-  C.regards([v], reglage.source).forEach(function (r) {
+  res.places.forEach(function (p) {
+    var r = p.r;
+    if (r.vol !== v.numero) return;
+    var compte = scanne(r);
     var a = X(r.t);
     var b = X(r.t + r.dt * 1000);
-    if (avant && avant.cam === r.cam && a - avant.b < 1.5) {
+    if (avant && avant.cam === r.cam && avant.compte === compte && a - avant.b < 1.5) {
       avant.b = b;
       avant.e.setAttribute('width', Math.max(0.8, b - avant.a).toFixed(1));
       return;
     }
     avant = {
       cam: r.cam,
+      compte: compte,
       a: a,
       b: b,
       e: svg('rect', {
@@ -1245,7 +1357,8 @@ function frise(v) {
         y: 63,
         height: 11,
         width: Math.max(0.8, b - a).toFixed(1),
-        fill: rgb(COULEURS[r.cam])
+        fill: rgb(COULEURS[r.cam]),
+        class: compte ? '' : 'hors'
       })
     };
     s.appendChild(avant.e);
@@ -1257,7 +1370,7 @@ function frise(v) {
       if (large > 0) s.appendChild(svg('rect', { x: X(fin), y: 0, height: 74, width: large, class: 'ecarte' }));
       fin = Math.max(fin, m[1]);
     });
-    var garde = v.zone.reduce((a, m) => a + Math.min(m[1], v.fin) - Math.max(m[0], v.debut), 0) / 1000;
+    var garde = dansZone(v);
     return h(
       'div',
       { class: 'frise' },
@@ -1349,17 +1462,28 @@ function entourer() {
       'div',
       { class: 'consigne' },
       h('strong', null, 'Entoure avec le doigt la partie du vol à garder'),
-      h('button', { type: 'button', class: 'btn sec small', id: 'annulerZone', onclick: finir }, 'Annuler')
+      h('button', { type: 'button', class: 'btn sec small', id: 'annulerZone', onclick: annuler }, 'Annuler')
     )
   );
   var pts = null;
   vue.classList.add('trace');
   vue.appendChild(calque);
+  // Vue déjà resserrée sur une zone : reculer pour montrer tout le trajet
+  var vueAvant = null;
+  if (reglage.phase === 'zone') {
+    vueAvant = scene.etat();
+    var b = cadre(res.points, 0);
+    scene.cadrer(cadre(res.points, 0.1 * Math.max(b[2] - b[0], b[3] - b[1])));
+  }
   vue.scrollIntoView({ block: 'center' });
   function finir() {
     vue.classList.remove('trace');
     calque.remove();
     dessinerVols();
+  }
+  function annuler() {
+    finir();
+    if (vueAvant) scene.etat(vueAvant);
   }
   function ajouter(e) {
     var r = t.getBoundingClientRect();
@@ -1401,7 +1525,18 @@ function entourer() {
     reglage.phase = 'zone';
     finir();
     recumuler(true);
+    var coches = vols.filter((v) => num.has(v.numero));
+    toast(
+      minutes(coches.reduce((a, v) => a + dansZone(v), 0)) +
+        ' de vol gardées sur ' +
+        minutes(coches.reduce((a, v) => a + (v.fin - v.debut) / 1000, 0)) +
+        '. Seul ce qui a été vu depuis la zone est coloré.'
+    );
   });
+}
+/** Durée passée dans la zone choisie, en secondes. */
+function dansZone(v) {
+  return v.zone.reduce((a, m) => a + Math.min(m[1], v.fin) - Math.max(m[0], v.debut), 0) / 1000;
 }
 
 function dessinerVols() {
@@ -1446,12 +1581,12 @@ function dessinerVols() {
           {
             v: 'recherche',
             l: 'Recherche',
-            aide: "Le décollage, l'aller, le retour et l'atterrissage sont mis de côté. Ils sont repérés automatiquement : déplace les curseurs jaunes si le découpage est faux. La courbe montre la hauteur du drone, la bande dessous la caméra utilisée."
+            aide: "Le décollage, l'aller, le retour et l'atterrissage sont mis de côté. Ils sont repérés automatiquement : déplace les curseurs jaunes si le découpage est faux. La courbe montre la hauteur du drone, la bande dessous la caméra utilisée, pâle quand les critères ne sont pas remplis."
           },
           {
             v: 'zone',
             l: 'Zone choisie',
-            aide: 'Seulement les moments où le drone était dans la zone que tu as entourée sur la carte.'
+            aide: 'Seul ce que le drone a vu depuis la zone que tu as entourée est coloré. Le reste du trajet reste affiché, en trait léger.'
           },
           { v: 'tout', l: 'Vol entier', aide: "Du début à la fin de l'enregistrement." }
         ],
@@ -1535,6 +1670,7 @@ function options() {
             () => reglage.pixels,
             (v) => ((reglage.pixels = v), calculer())
           ),
+          h('p', { class: 'hint' }, 'Le critère « Terrain proche » limite en plus la distance à 200 m.'),
           ecran && enreg
             ? segments(
                 'source',
@@ -1562,7 +1698,7 @@ function options() {
       h(
         'p',
         { class: 'hint' },
-        "Une zone colorée est passée à l'image, elle n'est pas écartée pour autant : en forêt, la caméra a pu ne voir que la cime des arbres."
+        "Une zone colorée a été parcourue par la caméra, elle n'est pas écartée pour autant : en forêt, la caméra a pu ne voir que la cime des arbres."
       ),
       h(
         'div',
@@ -1582,7 +1718,9 @@ function chiffres() {
     h(
       'tr',
       null,
-      ['Caméra', 'Durée', 'Surface vue (à plat)'].map((x) => h('th', { scope: 'col' }, x))
+      ['Caméra', 'Durée', criteres.size ? 'Surface scannée (à plat)' : 'Surface vue (à plat)'].map((x) =>
+        h('th', { scope: 'col' }, x)
+      )
     )
   );
   function ligne(nom, s, garde) {
@@ -1607,6 +1745,24 @@ function chiffres() {
     ligne('Ensemble', res.source === 'ecran' ? duree(on.reduce((a, c) => a + temps(c.v), 0)) : '-', (x) => cams.has(x));
 }
 
+/** Critères cochés et vérifiés, en une ligne courte. */
+function legendeCriteres() {
+  var S = C.SEUILS;
+  var courts = {
+    vitesse: 'vitesse < ' + S.vitesse + ' m/s',
+    arrets: 'arrêts',
+    cameras: 'caméras alternées',
+    sol: 'sol < ' + S.sol + ' m',
+    distance: 'distance < ' + S.distance + ' m'
+  };
+  return (
+    'Critères : ' +
+    C.CRITERES.filter((k) => criteres.has(k) && (k !== 'cameras' || ecranConnu()))
+      .map((k) => courts[k])
+      .join(', ')
+  );
+}
+
 /** Image de la vue affichée, avec sa légende et la source des cartes : elle doit se lire hors de l'appli. */
 function enregistrer() {
   var t = $('toile');
@@ -1627,14 +1783,15 @@ function enregistrer() {
     lignes[lignes.length - 1].push({ x: x, k: k });
     x += l;
   });
-  img.height = t.height + Math.round(u * (4.6 + 1.8 * lignes.length));
+  img.height = t.height + Math.round(u * ((criteres.size ? 6.1 : 4.6) + 1.8 * lignes.length));
   c.fillStyle = '#FFFFFF';
   c.fillRect(0, 0, img.width, img.height);
   c.drawImage(t, 0, 0);
   c.fillStyle = '#111111';
   c.font = '700 ' + u + 'px Montserrat, sans-serif';
   c.fillText(
-    'Zones regardées par le drone, ' +
+    (criteres.size ? 'Zones scannées' : 'Zones regardées') +
+      ' par le drone, ' +
       jour(vols[0].debut) +
       ', ' +
       pl(num.size, 'vol') +
@@ -1651,8 +1808,9 @@ function enregistrer() {
     u,
     t.height + u * 3.2
   );
+  if (criteres.size) c.fillText(legendeCriteres(), u, t.height + u * 4.7);
   lignes.forEach(function (l, i) {
-    var y = t.height + u * (4.2 + 1.8 * i);
+    var y = t.height + u * ((criteres.size ? 5.7 : 4.2) + 1.8 * i);
     l.forEach(function (e) {
       c.fillStyle = rgb(e.k.c);
       c.fillRect(e.x, y, u * 1.6, u);

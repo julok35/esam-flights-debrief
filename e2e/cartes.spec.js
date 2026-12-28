@@ -212,6 +212,12 @@ test('zone de vol entourée au doigt : seul ce morceau compte, gardé avec la ca
     for (var c of coins.slice(1)) await page.mouse.move(c[0], c[1], { steps: 4 });
     await page.mouse.up();
   }
+  // Surface colorée, toutes caméras confondues
+  var surface = async () =>
+    Number(
+      (await page.locator('#bilan tr:last-child td:last-child').textContent()).replace(/[^\d,]/g, '').replace(',', '.')
+    );
+  var entier = await surface();
   await page.click('#btnZone');
   await expect(page.locator('.consigne')).toContainText('Entoure avec le doigt');
   await page.click('#annulerZone');
@@ -227,6 +233,15 @@ test('zone de vol entourée au doigt : seul ce morceau compte, gardé avec la ca
   await expect(page.locator('#f-phase [data-v="zone"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.phase')).toContainText('dans la zone, sur 4 min de vol');
   await expect(page.locator('#z-etat')).toBeHidden();
+  // Ce qui n'a été vu que hors de la zone n'est plus coloré
+  await expect(page.locator('#toast')).toContainText('de vol gardées sur 4 min');
+  await expect.poll(surface).toBeLessThan(0.8 * entier);
+  var reduit = await surface();
+  expect(reduit).toBeGreaterThan(0);
+  // Autre zone, puis abandon : rien ne change
+  await page.click('#refaireZone');
+  await page.click('#annulerZone');
+  expect(await surface()).toBe(reduit);
   var texte = await page.locator('.phase').innerText();
   // Durée gardée, en secondes ou en minutes : une partie du vol seulement
   var m = /^(\d+) (s|min)/.exec(texte);
@@ -239,6 +254,9 @@ test('zone de vol entourée au doigt : seul ce morceau compte, gardé avec la ca
   await prete(page);
   await expect(page.locator('.phase')).toHaveText(texte);
   await expect(page.locator('#refaireZone')).toBeVisible();
+  await expect.poll(surface).toBe(reduit);
   await page.click('#f-phase [data-v="recherche"]');
   await expect(page.locator('.phase')).toContainText('Recherche de');
+  await page.click('#f-phase [data-v="tout"]');
+  await expect.poll(surface).toBe(entier);
 });

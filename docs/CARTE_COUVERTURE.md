@@ -1,6 +1,6 @@
 # Carte de couverture
 
-Page `carte.html` : ce que la caméra du drone a regardé pendant une intervention, projeté sur le relief.
+Page `carte.html` : ce que la caméra du drone a scanné pendant une intervention, projeté sur le relief.
 
 ## Fichiers à déposer
 
@@ -20,7 +20,24 @@ Une carte est enregistrée sur l'appareil dès sa première ouverture, avec les 
 
 L'aller finit dès que le drone ralentit en l'air (moins de 3 m/s en moyenne sur 10 s) ou revient vers le décollage ; le retour est trouvé de la même façon, en partant de la fin. Tant que le drone est à moins de la moitié de sa distance médiane au décollage, une pause ou un demi-tour ne compte pas. C'est une estimation : les bornes se déplacent sur la frise de chaque vol. Si presque rien ne reste entre l'aller et le retour, le vol est gardé en entier.
 
-**Zone choisie** : le pilote entoure au doigt une partie des trajectoires, sur la vue affichée. Sont comptés les moments où le drone apparaît dans le tracé (une sortie de moins de 5 secondes ne coupe pas le moment). La zone remplace alors le repérage automatique. Elle est notée en moments de vol : un vol ajouté ensuite à la carte garde le repérage automatique jusqu'au prochain tracé. C'est la position du drone qui est filtrée, pas le terrain vu : depuis la zone, la caméra a pu regarder loin.
+**Zone choisie** : le pilote entoure au doigt une partie des trajectoires, sur la vue affichée. Sont comptés les moments où le drone apparaît dans le tracé (une sortie de moins de 5 secondes ne coupe pas le moment). La zone remplace alors le repérage automatique, et le trajet hors de la zone reste affiché, en trait léger. Elle est notée en moments de vol : un vol ajouté ensuite à la carte garde le repérage automatique jusqu'au prochain tracé. C'est la position du drone qui est filtrée, pas le terrain vu : depuis la zone, la caméra a pu regarder loin.
+
+## Zone scannée
+
+Passer à l'image ne suffit pas. Critères donnés par le responsable le 2026-12-27, tous exigés au départ, chacun pouvant être décoché (`SEUILS` et `evaluer` de `js/couverture.js`) :
+
+| Critère | Calcul |
+| --- | --- |
+| Drone lent | Moins de 10 m/s, mesuré sur 2 secondes, montée comprise |
+| Arrêts réguliers | Un arrêt (moins de 1 m/s pendant au moins 3 s) dans la minute d'avant ou d'après |
+| Caméras alternées | Au moins deux caméras affichées parmi grand angle, thermique et zoom, à moins d'une minute |
+| Drone près du sol | Moins de 200 m au-dessus du relief IGN à la verticale du drone, pas du décollage |
+| Terrain proche | Moins de 200 m entre la caméra et la case de terrain vue |
+
+- Les seuils de 10 m/s et 200 m viennent du responsable. La définition d'un arrêt et la fenêtre d'une minute sont des choix de calcul, à ajuster sur des vols réels.
+- La distance est calculée sur le relief, pas lue au télémètre : aucune mesure du télémètre n'est lue dans les SRT ni dans les logs. Elle se juge case par case : quand le centre de l'image est à 300 m, le bas de l'image, plus proche, peut compter.
+- Un critère invérifiable n'écarte rien. Sans fichier `_S`, l'alternance des caméras n'est pas vérifiée, et la page le dit.
+- Affichage partagé (thermique et visible côte à côte) : une seule caméra est lue, donc l'alternance peut paraître absente. Décocher alors « Caméras alternées ».
 
 ## Calcul
 
@@ -33,7 +50,7 @@ L'aller finit dès que le drone ralentit en l'air (moins de 3 m/s en moyenne sur
 ## Limites
 
 - **Forêt** : le relief est celui du sol nu. Sous les arbres, une case comptée comme vue peut n'avoir montré que la cime.
-- « Vu » veut dire « passé dans l'image avec assez de détail », pas « examiné ». Une zone colorée n'est pas une zone écartée.
+- « Scanné » veut dire que le vol avait l'allure d'une recherche et que la case était à l'image, pas qu'elle a été examinée. Une zone colorée n'est pas une zone écartée.
 - Affichage partagé (thermique et visible côte à côte) : une seule focale est écrite, une seule caméra est donc comptée.
 - Optique : focales équivalentes 24 x 36, vidéo 16/9 sur toute la largeur du capteur, thermique 640 x 512.
 
