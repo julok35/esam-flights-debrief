@@ -39,6 +39,13 @@ Passer à l'image ne suffit pas. Critères donnés par le responsable le 2026-12
 - Un critère invérifiable n'écarte rien. Sans fichier `_S`, l'alternance des caméras n'est pas vérifiée, et la page le dit.
 - Affichage partagé (thermique et visible côte à côte) : une seule caméra est lue, donc l'alternance peut paraître absente. Décocher alors « Caméras alternées ».
 
+## Couleurs
+
+- **Durée** : cinq classes fixes, d'une seule teinte, comparables d'une intervention à l'autre.
+- **Dégradé** : du bleu (zones les moins regardées) au rouge (les plus regardées), durées de toutes les caméras cochées additionnées. L'échelle s'adapte à la carte affichée : elle change avec les vols, les caméras, les critères et la partie des vols comptée. Elle est logarithmique, et les 2 % de cases les moins et les plus regardées sont ramenés aux bornes : sans cela, un seul point fixé longtemps laisserait tout le reste en bleu (`bornesDegrade` et `degre` de `js/couverture.js`).
+- **Caméra** : la caméra qui a regardé chaque zone le plus longtemps.
+- **Zoom** : le plus fort grossissement utilisé.
+
 ## Calcul
 
 1. Position, cap et inclinaison de la nacelle, focale : quatre mesures par seconde. Un regard immobile n'est projeté qu'une fois, avec sa durée.

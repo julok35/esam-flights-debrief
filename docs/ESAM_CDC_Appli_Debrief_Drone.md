@@ -1,7 +1,7 @@
 ---
 titre: Cahier des charges - Appli de debrief des vols drone ESAM
-version: 0.10
-date_maj: 2026-12-27
+version: 0.11
+date_maj: 2026-12-28
 statut: Brouillon
 responsable: Julien de Feydeau
 questionnaire_version: 2.2
@@ -374,7 +374,7 @@ Page séparée (`carte.html`), ouverte depuis l'accueil. Elle répond à quatre 
 - **Phases de vol (v0.7)** : par défaut, seule la recherche compte. Le décollage, l'aller, le retour et l'atterrissage sont repérés automatiquement et mis de côté ; le pilote peut déplacer les bornes de chaque vol, ou garder le vol entier.
 - **Zone de vol (v0.9)** : le pilote peut entourer au doigt, sur la carte, la partie des trajectoires à considérer ; seul ce que le drone a vu depuis cette zone est coloré ; tous les trajets restent affichés (v0.10).
 - **Zone scannée (v0.10)** : passer à l'image ne suffit pas. Une zone est comptée si le drone vole à moins de 10 m/s, fait des arrêts réguliers, alterne les caméras (grand angle, thermique, zoom), reste à moins de 200 m au-dessus du sol survolé, et si le terrain vu est à moins de 200 m de la caméra. Les cinq critères sont exigés au départ ; chacun peut être décoché et indique la part du temps qu'il écarte.
-- **Affichage** : carte en 3D sur le relief, ou vue de dessus (v0.7) ; image nette à tous les niveaux de zoom. Couleur selon la durée, la caméra ou le zoom ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; intensité des couleurs réglable ; durée et surface vue par caméra ; image à enregistrer.
+- **Affichage** : carte en 3D sur le relief, ou vue de dessus (v0.7) ; image nette à tous les niveaux de zoom. Couleur selon la durée, la caméra ou le zoom, ou en dégradé du bleu (zones les moins regardées, toutes caméras cochées additionnées) au rouge (les plus regardées) (v0.11) ; filtres par caméra et par vol ; photo aérienne, plan IGN ou relief ; intensité des couleurs réglable ; durée et surface vue par caméra ; image à enregistrer.
 - **Menus (v0.7)** : la carte d'abord, puis une question par réglage, en langage courant et avec son explication ; les réglages techniques sont repliés.
 - **Détail d'un point** : passages de la caméra, avec le rush et l'instant où les revoir.
 - **Enregistrement (v0.8)** : la carte est gardée sur l'appareil et se rouvre sans redonner les fichiers, avec les bornes de recherche corrigées par le pilote.
@@ -488,3 +488,4 @@ Tests automatisés (Playwright, navigateur Chromium) au minimum :
 | 0.8 | 2026-12-25 | Cartes de couverture enregistrées, reliées aux debriefs et synchronisées (section 6.12). Questionnaire inchangé. |
 | 0.9 | 2026-12-25 | Carte de couverture : choix de la zone de vol au doigt (section 6.12). Questionnaire inchangé. |
 | 0.10 | 2026-12-27 | Carte de couverture : critères d'une zone scannée, donnés par le responsable (section 6.12). Questionnaire inchangé. |
+| 0.11 | 2026-12-28 | Carte de couverture : couleurs en dégradé, du moins au plus regardé (section 6.12). Questionnaire inchangé. |

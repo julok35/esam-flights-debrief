@@ -82,6 +82,8 @@ test('carte de couverture : deux vols, caméra affichée, filtres, point vu et r
   await expect(page.locator('#legende')).not.toContainText('Thermique');
   await page.click('#f-teinte [data-v="zoom"]');
   await expect(page.locator('#legende')).toContainText('x15');
+  await page.click('#f-teinte [data-v="degrade"]');
+  await expect(page.locator('#legende .degrade')).toContainText('≥ ');
   await page.click('#f-fond [data-v="plan"]');
   await expect(page.locator('#toile')).toHaveAttribute('data-fond', 'plan');
 
@@ -225,6 +227,7 @@ test('carte de couverture : page servie hors ligne par le cache de l’appli', a
   await context.setOffline(true);
   await page.goto('/carte.html');
   await expect(page.locator('h1')).toHaveText('Carte de couverture');
+  await expect(page.locator('#ver')).toHaveText(/^v\d+\.\d+\.\d+$/);
   await expect(page.locator('#z-depot')).toContainText('Choisir les fichiers');
 });
 

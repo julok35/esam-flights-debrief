@@ -2,6 +2,13 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.12.0 - 2026-12-28
+
+Cahier des charges v0.11, questionnaire inchangé (2.2).
+
+- Carte de couverture, nouveau choix de couleurs « Dégradé » : du bleu, les zones les moins regardées, au rouge, les plus regardées. Les durées de toutes les caméras cochées s'additionnent. L'échelle s'adapte aux durées de la carte affichée et figure sous le dégradé, à l'écran comme dans l'image enregistrée. Pour comparer deux interventions, « Durée » garde ses classes fixes.
+- Numéro de version affiché dans l'en-tête de la carte de couverture, comme sur l'accueil.
+
 ## 1.11.1 - 2026-12-28
 
 - Correction : une carte pouvait rester bloquée sur la barre de chargement, puis afficher « Failed to fetch ». Le service de l'IGN laisse parfois une demande sans réponse, et le relief (jusqu'à 10 Mo, parfois deux fois) était demandé d'un seul bloc. Il arrive maintenant par morceaux ; une demande muette est coupée après 8 secondes et relancée, comme pour la photo aérienne. La barre avance avec le téléchargement.

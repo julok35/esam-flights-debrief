@@ -444,3 +444,21 @@ test('zone scannée : le terrain à plus de 200 m de la caméra ne compte pas, m
   assert.equal(C.passages(g, [p], 0, 250, 0, 200).length, 0);
   assert.equal(C.passages(g, [p], 0, 250, 0).length, 1);
 });
+
+test('dégradé : la case la moins vue à 0, la plus vue à 1, un point fixé longtemps ne tasse pas le reste', () => {
+  assert.equal(C.bornesDegrade(new Float32Array(10)), null);
+  // 1000 cases de 1 à 60 s, des cases jamais vues, et un point fixé 10 minutes
+  var val = new Float32Array(1101);
+  for (var i = 0; i < 1000; i++) val[i] = 1 + (59 * i) / 999;
+  val[1100] = 600;
+  var b = C.bornesDegrade(val);
+  assert.ok(b.min >= 1 && b.min < 3, String(b.min));
+  assert.ok(b.max > 57 && b.max <= 61, String(b.max));
+  var d = C.degre(b);
+  assert.equal(d(1), 0);
+  assert.equal(d(600), 1);
+  assert.ok(d(5) < d(20) && d(20) < d(50));
+  assert.ok(Math.abs(d(C.milieuDegrade(b)) - 0.5) < 1e-9);
+  // Partout la même durée : tout est au plus regardé
+  assert.equal(C.degre(C.bornesDegrade(new Float32Array(5).fill(12)))(12), 1);
+});
