@@ -1162,8 +1162,9 @@ function cocherCameras() {
   });
 }
 
-/** Trajectoires : trait plein pendant la phase retenue, léger pendant l'aller et le retour. */
-function tracer() {
+/** Trajectoires : trait plein pendant la phase retenue, léger pendant l'aller et le retour. Une fois une zone entourée,
+ * le trajet hors de la zone n'est plus dessiné, sauf si `tout` (choix d'une autre zone). */
+function tracer(tout) {
   var pts = [];
   res.points = [];
   vols.forEach(function (v) {
@@ -1173,14 +1174,19 @@ function tracer() {
     var liste = v.trajet
       .filter((m, i) => i % 3 === 0)
       .map((m) => ({ vol: v.numero, cam: 'large', f: 24, lat: m.lat, lon: m.lon, haut: m.haut, abs: m.abs, t: m.t }));
+    var masquer = !tout && reglage.phase === 'zone' && !!v.zone;
     var avant = -Infinity;
+    var trou = false;
     C.placer(res.g, res.p.repere, vols, liste).forEach(function (p) {
-      pts.push({ x: p.x, y: p.y, z: p.z, coupe: p.r.t - avant > 60000, phase: pendant(ph, p.r.t) });
+      var dedans = pendant(ph, p.r.t);
+      if (dedans || !masquer) pts.push({ x: p.x, y: p.y, z: p.z, coupe: trou || p.r.t - avant > 60000, phase: dedans });
+      trou = masquer && !dedans;
       res.points.push({ x: p.x, y: p.y, z: p.z, t: p.r.t, vol: v.numero });
       avant = p.r.t;
     });
   });
   scene.trajectoire(pts);
+  $('toile').dataset.trace = String(pts.length);
 }
 
 /** Repères posés sur la carte : décollages connus et point touché. */
@@ -1370,7 +1376,7 @@ function frise(v) {
       if (large > 0) s.appendChild(svg('rect', { x: X(fin), y: 0, height: 74, width: large, class: 'ecarte' }));
       fin = Math.max(fin, m[1]);
     });
-    var garde = v.zone.reduce((a, m) => a + Math.min(m[1], v.fin) - Math.max(m[0], v.debut), 0) / 1000;
+    var garde = dansZone(v);
     return h(
       'div',
       { class: 'frise' },
@@ -1462,17 +1468,30 @@ function entourer() {
       'div',
       { class: 'consigne' },
       h('strong', null, 'Entoure avec le doigt la partie du vol à garder'),
-      h('button', { type: 'button', class: 'btn sec small', id: 'annulerZone', onclick: finir }, 'Annuler')
+      h('button', { type: 'button', class: 'btn sec small', id: 'annulerZone', onclick: annuler }, 'Annuler')
     )
   );
   var pts = null;
   vue.classList.add('trace');
   vue.appendChild(calque);
+  // Le trajet entier redevient visible ; s'il était réduit à une zone, la vue recule pour le montrer
+  var vueAvant = null;
+  tracer(true);
+  if (reglage.phase === 'zone') {
+    vueAvant = scene.etat();
+    var b = cadre(res.points, 0);
+    scene.cadrer(cadre(res.points, 0.1 * Math.max(b[2] - b[0], b[3] - b[1])));
+  }
   vue.scrollIntoView({ block: 'center' });
   function finir() {
     vue.classList.remove('trace');
     calque.remove();
+    tracer();
     dessinerVols();
+  }
+  function annuler() {
+    finir();
+    if (vueAvant) scene.etat(vueAvant);
   }
   function ajouter(e) {
     var r = t.getBoundingClientRect();
@@ -1514,7 +1533,18 @@ function entourer() {
     reglage.phase = 'zone';
     finir();
     recumuler(true);
+    var coches = vols.filter((v) => num.has(v.numero));
+    toast(
+      minutes(coches.reduce((a, v) => a + dansZone(v), 0)) +
+        ' de vol gardées sur ' +
+        minutes(coches.reduce((a, v) => a + (v.fin - v.debut) / 1000, 0)) +
+        '. Le reste est masqué.'
+    );
   });
+}
+/** Durée passée dans la zone choisie, en secondes. */
+function dansZone(v) {
+  return v.zone.reduce((a, m) => a + Math.min(m[1], v.fin) - Math.max(m[0], v.debut), 0) / 1000;
 }
 
 function dessinerVols() {
@@ -1564,7 +1594,7 @@ function dessinerVols() {
           {
             v: 'zone',
             l: 'Zone choisie',
-            aide: 'Seulement les moments où le drone était dans la zone que tu as entourée sur la carte.'
+            aide: 'Seulement les moments où le drone était dans la zone que tu as entourée. Le reste du trajet est masqué. Les couleurs peuvent dépasser du tracé : depuis la zone, la caméra regardait aussi à côté.'
           },
           { v: 'tout', l: 'Vol entier', aide: "Du début à la fin de l'enregistrement." }
         ],

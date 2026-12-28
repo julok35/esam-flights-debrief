@@ -20,7 +20,7 @@ Une carte est enregistrée sur l'appareil dès sa première ouverture, avec les 
 
 L'aller finit dès que le drone ralentit en l'air (moins de 3 m/s en moyenne sur 10 s) ou revient vers le décollage ; le retour est trouvé de la même façon, en partant de la fin. Tant que le drone est à moins de la moitié de sa distance médiane au décollage, une pause ou un demi-tour ne compte pas. C'est une estimation : les bornes se déplacent sur la frise de chaque vol. Si presque rien ne reste entre l'aller et le retour, le vol est gardé en entier.
 
-**Zone choisie** : le pilote entoure au doigt une partie des trajectoires, sur la vue affichée. Sont comptés les moments où le drone apparaît dans le tracé (une sortie de moins de 5 secondes ne coupe pas le moment). La zone remplace alors le repérage automatique. Elle est notée en moments de vol : un vol ajouté ensuite à la carte garde le repérage automatique jusqu'au prochain tracé. C'est la position du drone qui est filtrée, pas le terrain vu : depuis la zone, la caméra a pu regarder loin.
+**Zone choisie** : le pilote entoure au doigt une partie des trajectoires, sur la vue affichée. Sont comptés les moments où le drone apparaît dans le tracé (une sortie de moins de 5 secondes ne coupe pas le moment). La zone remplace alors le repérage automatique, et le trajet hors de la zone n'est plus dessiné. Elle est notée en moments de vol : un vol ajouté ensuite à la carte garde le repérage automatique jusqu'au prochain tracé. C'est la position du drone qui est filtrée, pas le terrain vu : depuis la zone, la caméra a pu regarder loin.
 
 ## Zone scannée
 
