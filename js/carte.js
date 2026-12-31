@@ -162,7 +162,7 @@ function depot() {
     ),
     h(
       'div',
-      { class: 'grp' },
+      { class: 'grp long' },
       h('button', { type: 'button', class: 'btn', onclick: () => choisir.click() }, 'Choisir les fichiers'),
       h(
         'button',
@@ -399,7 +399,7 @@ function etatSynchro(texte, erreur) {
     if (cloud.configured() && cloud.signedIn()) p.textContent = synchro.texte || 'Enregistrée sur cet appareil.';
     else {
       p.appendChild(document.createTextNode('Sur cet appareil seulement. '));
-      p.appendChild(h('a', { href: './#/compte' }, 'Me connecter pour partager'));
+      p.appendChild(h('a', { href: './#/compte' }, 'Se connecter'));
     }
   });
 }
@@ -1410,6 +1410,10 @@ function detail(x, y) {
         : h('p', null, 'Hors du champ, trop loin ou caché par le relief, avec les caméras et les vols cochés.')
     )
   );
+  // Réglages défilés : ramener la réponse sous la carte, sinon le toucher semble sans effet
+  var bord = d.getBoundingClientRect();
+  var haut = parseFloat(getComputedStyle(d).scrollMarginTop) || 0;
+  if (bord.top < haut || bord.bottom > innerHeight) d.scrollIntoView({ block: 'start' });
 }
 function fermer() {
   point = null;
@@ -1688,7 +1692,7 @@ function dessinerVols() {
           {
             v: 'recherche',
             l: 'Recherche',
-            aide: "Le décollage, l'aller, le retour et l'atterrissage sont mis de côté. Ils sont repérés automatiquement : déplace les curseurs jaunes si le découpage est faux. La courbe montre la hauteur du drone, la bande dessous la caméra utilisée, pâle quand les critères ne sont pas remplis."
+            aide: 'Décollage, aller, retour et atterrissage sont mis de côté. Déplace les curseurs jaunes si le découpage est faux.'
           },
           {
             v: 'zone',
@@ -1713,7 +1717,10 @@ function dessinerVols() {
             'Entourer une autre zone'
           )
         : null,
-      liste
+      liste,
+      reglage.phase === 'tout'
+        ? null
+        : h('p', { class: 'hint' }, 'Courbe : hauteur du drone. Bande : caméra utilisée, pâle hors critères.')
     )
   );
   remplir();

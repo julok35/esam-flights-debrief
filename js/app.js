@@ -481,7 +481,17 @@ function home() {
           h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Tableau de bord'),
           h('a', { class: 'btn sec', href: 'carte.html', id: 'carteBtn' }, 'Cartes')
         ),
-        h('p', { class: 'sync' }, syncLine(), ' ', h('a', { href: '#/compte', id: 'accountBtn' }, 'Synchronisation')),
+        h(
+          'p',
+          { class: 'sync' },
+          syncLine(),
+          ' ',
+          h(
+            'a',
+            { href: '#/compte', id: 'accountBtn' },
+            cloud.configured() && cloud.signedIn() ? 'Synchronisation' : 'Se connecter'
+          )
+        ),
         titre,
         count,
         filters,
@@ -681,7 +691,7 @@ function importBox() {
       ),
       h(
         'div',
-        { class: 'grp' },
+        { class: 'grp long' },
         h('label', { class: 'btn sec', for: 'importFile' }, 'Choisir des fichiers'),
         dirOk ? h('label', { class: 'btn sec', for: 'importDir' }, 'Choisir un dossier') : null
       ),
@@ -1170,6 +1180,55 @@ function exportScreen() {
     msg.textContent = t;
     msg.className = 'msg' + (err ? ' err' : ' ok');
   }
+  var boutons = {
+    copier: h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn sec',
+        id: 'copyBtn',
+        onclick: function () {
+          copyText(text).then(function (r) {
+            if (r === 'ok') say('Copié dans le presse-papiers.');
+            else manual();
+          });
+        }
+      },
+      'Copier'
+    ),
+    telecharger: h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn' + (partage ? ' sec' : ' wide'),
+        id: 'dlBtn',
+        onclick: function () {
+          download(text, name).then(function (r) {
+            if (r === 'ok') say('Fichier ' + name + ' téléchargé.');
+            else manual();
+          });
+        }
+      },
+      'Télécharger'
+    ),
+    partager: h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn' + (partage ? ' wide' : ' sec'),
+        id: 'shareBtn',
+        onclick: function () {
+          share(text, name).then(function (r) {
+            if (r === 'ok') say('Note partagée.');
+            else if (r === 'annule') say('Partage annulé.');
+            else if (r === 'telecharge') say('Partage indisponible : fichier téléchargé à la place.');
+            else manual();
+          });
+        }
+      },
+      'Partager'
+    )
+  };
   screen(
     [
       ficheBar(),
@@ -1177,57 +1236,9 @@ function exportScreen() {
       resteBox(true),
       h('h2', { class: 'phase-t sect' }, 'Note Obsidian'),
       h('p', { class: 'file' }, name),
-      h(
-        'div',
-        { class: 'grid3' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn sec',
-            id: 'copyBtn',
-            onclick: function () {
-              copyText(text).then(function (r) {
-                if (r === 'ok') say('Copié dans le presse-papiers.');
-                else manual();
-              });
-            }
-          },
-          'Copier'
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn' + (partage ? ' sec' : ''),
-            id: 'dlBtn',
-            onclick: function () {
-              download(text, name).then(function (r) {
-                if (r === 'ok') say('Fichier ' + name + ' téléchargé.');
-                else manual();
-              });
-            }
-          },
-          'Télécharger'
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn' + (partage ? '' : ' sec'),
-            id: 'shareBtn',
-            onclick: function () {
-              share(text, name).then(function (r) {
-                if (r === 'ok') say('Note partagée.');
-                else if (r === 'annule') say('Partage annulé.');
-                else if (r === 'telecharge') say('Partage indisponible : fichier téléchargé à la place.');
-                else manual();
-              });
-            }
-          },
-          'Partager'
-        )
-      ),
+      // Un seul bouton principal, sur toute la largeur ; les deux autres côte à côte dessous
+      partage ? boutons.partager : boutons.telecharger,
+      h('div', { class: 'row2' }, partage ? boutons.telecharger : boutons.partager, boutons.copier),
       msg,
       h(
         'details',

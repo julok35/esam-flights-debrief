@@ -9,7 +9,7 @@
 .depot { display: grid; gap: var(--space-3); border-radius: var(--radius-control); }
 .depot.survol { outline: 3px dashed var(--color-border-focus); outline-offset: var(--space-2); background: var(--color-bg-subtle); }
 .depot p { margin: 0; max-width: 70ch; }
-.depot .grp { max-width: 560px; }
+.depot .grp { width: min(100%, 560px); }
 #recu:not(:empty) { display: grid; gap: var(--space-3); }
 .recu { font-weight: 600; }
 .avis { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-bg-highlight); font-weight: 600; max-width: 70ch; }
@@ -49,6 +49,7 @@
 .limite { font-weight: 600; }
 
 /* Point touché : un objet à part, qu'on ferme */
+#detail { scroll-margin-top: calc(var(--band-h) + max(280px, min(46vh, 520px)) + var(--space-5)); }
 .fiche-point { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-radius: var(--radius-box); background: var(--color-bg-subtle); }
 .fiche-point .tete { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: 1.125rem; line-height: 1.33; }
 .passages { margin: 0; padding: 0; list-style: none; display: grid; }
@@ -82,14 +83,15 @@
 .liste-vols { display: grid; }
 .vol { border-top: 1px solid var(--color-border-separator); padding: var(--space-1) 0 var(--space-3); display: grid; gap: var(--space-1); }
 .frise { display: grid; gap: var(--space-1); }
-.frise-g { position: relative; height: 74px; margin: 0 12px; }
+/* Curseurs : 24 px visibles, 44 px sous le doigt */
+.frise-g { position: relative; height: 74px; margin: 0 22px; }
 .frise-g svg { display: block; width: 100%; height: 100%; background: var(--color-bg-subtle); border-radius: var(--radius-tag); }
 .frise .profil { fill: var(--color-chart-base); }
 .frise .hors { fill-opacity: .22; }
 .frise .ecarte { fill: var(--color-bg-page); fill-opacity: .78; }
-.borne { -webkit-appearance: none; appearance: none; position: absolute; left: -12px; top: 0; width: calc(100% + 24px); height: 100%; margin: 0; background: transparent; pointer-events: none; }
-.borne::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 24px; height: 74px; border-radius: 8px; border: 2px solid var(--color-border-strong); background: var(--color-bg-fill-primary); cursor: ew-resize; }
-.borne::-moz-range-thumb { pointer-events: auto; width: 20px; height: 70px; border-radius: 8px; border: 2px solid var(--color-border-strong); background: var(--color-bg-fill-primary); cursor: ew-resize; }
+.borne { -webkit-appearance: none; appearance: none; position: absolute; left: -22px; top: 0; width: calc(100% + 44px); height: 100%; margin: 0; background: transparent; pointer-events: none; }
+.borne::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 44px; height: 74px; border: solid transparent; border-width: 0 10px; border-radius: 16px / 8px; background: var(--color-bg-fill-primary) padding-box; box-shadow: inset 0 0 0 2px var(--color-border-strong); cursor: ew-resize; }
+.borne::-moz-range-thumb { pointer-events: auto; box-sizing: border-box; width: 44px; height: 74px; border: solid transparent; border-width: 0 10px; border-radius: 16px / 8px; background: var(--color-bg-fill-primary) padding-box; box-shadow: inset 0 0 0 2px var(--color-border-strong); cursor: ew-resize; }
 .phase { margin: 0; }
 .lien { justify-self: start; min-height: var(--size-target); border: 0; background: none; color: var(--color-text-primary); font: 600 1rem var(--f-body); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; padding: 0; cursor: pointer; }
 
@@ -100,7 +102,7 @@
 .tw { overflow-x: auto; }
 .carte .q .fold + .fold { margin-top: calc(-1 * var(--space-3)); }
 .etat-synchro.err { color: var(--color-text-danger); font-weight: 700; }
-.etat-synchro a { font-weight: 700; }
+.etat-synchro a { font-weight: 700; color: var(--color-text-primary); display: inline-flex; align-items: center; min-height: var(--size-target); }
 .reliee { margin: 0; overflow-wrap: anywhere; }
 
 /* Choix de la zone de vol, au doigt sur la carte */
@@ -116,6 +118,7 @@
 @media (max-height: 560px) {
   #z-carte { position: static; }
   .vue canvas { height: 78vh; }
+  #detail { scroll-margin-top: calc(var(--band-h) + var(--space-4)); }
 }
 @media (min-width: 900px) {
   #atelier { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); column-gap: var(--space-6); row-gap: 0; align-items: start; }
@@ -123,4 +126,5 @@
   #atelier > #cote { grid-column: 2; }
   #atelier > #z-carte { grid-column: 1; grid-row: 1 / span 3; top: calc(var(--band-h) + var(--space-4)); padding-bottom: 0; }
   .vue canvas { height: calc(100vh - var(--band-h) - var(--space-6) - var(--space-4)); min-height: 420px; }
+  #detail { scroll-margin-top: calc(var(--band-h) + var(--space-4)); }
 }

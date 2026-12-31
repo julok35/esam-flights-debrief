@@ -118,6 +118,6 @@ export function toast(msg) {
     function () {
       t.hidden = true;
     },
-    Math.min(12000, Math.max(4000, 1500 + String(msg).length * 70))
+    Math.min(12000, Math.max(2500, 1200 + String(msg).length * 70))
   );
 }
