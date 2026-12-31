@@ -358,3 +358,22 @@ test('suppression avec confirmation dans la page, enregistrement après recharge
   await expect(page.locator('#ficheList')).toHaveCount(0);
   expect(dialogs).toBe(0);
 });
+
+test('clavier : « Aller au contenu » garde l’adresse, et un changement d’onglet laisse le focus dans le contenu', async ({
+  page
+}) => {
+  await newFiche(page);
+  await page.fill('[data-key="animaux"] input', 'Pistache');
+  // La saisie garde le focus pendant l'enregistrement automatique
+  await expect(page.locator('#saved')).toContainText('Enregistré');
+  await expect(page.locator('[data-key="animaux"] input')).toBeFocused();
+  var adresse = page.url();
+  await page.locator('.skip').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#app')).toBeFocused();
+  expect(page.url()).toBe(adresse);
+  await page.locator('.tabs a.tab').nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.phase-t')).toBeVisible();
+  await expect(page.locator('#app')).toBeFocused();
+});

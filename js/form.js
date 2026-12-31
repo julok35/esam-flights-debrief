@@ -497,7 +497,7 @@ function fieldBlock(ctx, field, b, reg, visKey) {
     field.estimation ? estimationLine(ctx, field, reg) : null
   );
   reg.push(function () {
-    label.textContent = M.fieldLabel(field, ctx.fiche());
+    label.textContent = insecables(M.fieldLabel(field, ctx.fiche()));
     label.hidden = !label.textContent;
     if (visKey) setVisible(wrap, M.fieldVisible(q, visKey, ctx.fiche()));
   });
@@ -567,12 +567,20 @@ export function renderEntete(ctx, reg) {
   );
 }
 
+/** Affichage seulement : la ponctuation double et les guillemets ne passent pas seuls à la ligne. Les données et la
+ * note exportée gardent le texte du questionnaire. */
+function insecables(s) {
+  return String(s || '')
+    .replace(/ ([?!:;»])/g, '\u00a0$1')
+    .replace(/« /g, '«\u00a0');
+}
+
 export function renderQuestion(ctx, qu, reg) {
   var q = ctx.q;
   var sec = h(
     'section',
     { class: 'q', id: 'q-' + qu.id, 'data-q': qu.id },
-    h('h2', { class: 'q-t' }, h('span', { class: 'q-id' }, qu.id), ' ', qu.titre),
+    h('h2', { class: 'q-t' }, h('span', { class: 'q-id' }, qu.id), ' ', insecables(qu.titre)),
     qu.aide ? h('p', { class: 'hint' }, qu.aide) : null
   );
   var alerte = coherenceAlerte(ctx, qu, reg);

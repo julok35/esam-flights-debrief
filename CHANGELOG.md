@@ -23,6 +23,9 @@ Refonte de l'interface, questionnaire inchangé (2.2) : aucune question ajoutée
 - Grilles : une valeur par défaut est teintée et dite sur sa ligne (« par défaut ») tant qu'elle n'est pas confirmée, sans légende ni pointillé.
 - Tableau de bord, « Ce qui revient » : libellé sur toute la largeur, nombre à droite de la barre. Carte : part du temps écartée par chaque critère alignée à droite, fichier refusé signalé comme ignoré.
 - Carte : debrief à relier choisi par boutons radio quand il y en a peu. Bascule de thème dans le bandeau de la carte. Tableau de bord : colonnes du graphique d'au moins 44 px, valeur écrite sur chacune, défilement calé sur la période la plus récente.
+- Clavier : le lien « Aller au contenu » ne renvoie plus à l'accueil et ne ferme plus une carte ouverte ; après un changement d'écran ou une suppression, le focus revient dans le contenu ; les choix de fichiers sont de vrais boutons.
+- Messages et états vides : lien de connexion non envoyé hors ligne, erreur du serveur avec la marche à suivre, fichier refusé à l'import nommé, « Nouveau debrief » sur un tableau de bord vide, « Effacer les filtres » après une recherche sans résultat.
+- Écran large et finitions : actions de la consultation à largeur égale, accueil de la page carte limité à 720 px, lignes plus courtes, libellés des boutons rouges plus grands, ponctuation des questions qui ne passe plus seule à la ligne, un seul filet avant « Note Obsidian ».
 
 ## 1.12.0 - 2026-12-28
 

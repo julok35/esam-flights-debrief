@@ -182,6 +182,8 @@ test('synchronisation : une fiche saisie sur un appareil arrive sur l’autre, m
   await a.page.locator('#ficheList').getByRole('button', { name: 'Supprimer' }).click();
   await a.page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(a.page.locator('#ficheList')).toHaveCount(0);
+  // Liste vide après la suppression : le focus reste dans le contenu
+  await expect(a.page.locator('#app')).toBeFocused();
   await expect.poll(() => sb.db.rows[id].supprime).toBe(true);
   expect(sb.db.rows[id].data).toBeNull();
   await b.page.click('#syncNow');
@@ -212,6 +214,25 @@ test('connexion par le lien reçu par e-mail', async ({ browser }) => {
   await expect(a.page.locator('#cloudWho')).toHaveText('Connecté : pilote@esam.test');
   await a.page.goto('/#error=access_denied&error_code=otp_expired');
   await expect(a.page.locator('#cloudMsg')).toContainText('expiré');
+  await a.ctx.close();
+});
+
+test('hors ligne, le lien de connexion n’est pas envoyé et le message le dit', async ({ browser }) => {
+  var sb = fakeSupabase();
+  var a = await device(browser, sb);
+  await a.page.goto('/');
+  await a.page.evaluate(
+    (u) => localStorage.setItem('esam-debrief-cloud', JSON.stringify({ url: u, key: 'cle-publique' })),
+    URL_SB
+  );
+  await a.page.goto('/#/compte');
+  await a.page.fill('#cloudEmail', 'pilote@esam.test');
+  // Coupure simulée sur la requête elle-même : le Supabase fictif répondrait même hors ligne
+  await a.page.route(/\/auth\/v1\/otp/, (route) => route.abort('internetdisconnected'));
+  await a.page.click('#sendCode');
+  await expect(a.page.locator('#cloudMsg')).toHaveText(
+    "Pas de réseau : rien n'a été envoyé. Réessaie une fois connecté à internet."
+  );
   await a.ctx.close();
 });
 

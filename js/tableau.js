@@ -292,7 +292,9 @@ function pointsBlock(q, rec, total) {
     'section',
     { class: 'sect', id: 'recurrences' },
     h('h3', { class: 'st-h' }, 'Ce qui revient'),
-    h('p', { class: 'hint' }, 'Signalé dans au moins ' + RECURRENCE_MIN + ' debriefs, du plus au moins fréquent.'),
+    rec.points.length
+      ? h('p', { class: 'hint' }, 'Signalé dans au moins ' + RECURRENCE_MIN + ' debriefs, du plus au moins fréquent.')
+      : null,
     body,
     rec.nbPoints > rec.points.length
       ? h(
@@ -470,8 +472,17 @@ function detailBlock(st) {
   );
 }
 
-/** Tout le tableau de bord pour une liste de fiches (déjà filtrée sur la période). */
-export function tableau(q, list) {
+/** Tout le tableau de bord pour une liste de fiches (déjà filtrée sur la période) ; total : toutes les fiches. */
+export function tableau(q, list, total) {
+  if (!total)
+    return [
+      h(
+        'div',
+        { class: 'vide', id: 'statsVide' },
+        h('strong', null, 'Aucun debrief.'),
+        h('a', { class: 'btn', href: '#/', id: 'statsNouveau' }, 'Nouveau debrief')
+      )
+    ];
   var st = computeStats(q, list);
   if (!st.total)
     return [

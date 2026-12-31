@@ -192,11 +192,11 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 2px; 
 
 main { max-width: 720px; margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-7); display: grid; gap: var(--space-4); }
 main > * { min-width: 0; }
-main:focus { outline: none; }
+main:focus { outline: none; box-shadow: none; }
 .sec-t { font-size: 1.5rem; line-height: 1.2; margin: var(--space-4) 0 0; text-transform: uppercase; }
 .page-t, .phase-t { font-size: 1.75rem; line-height: 1.15; margin: 0; text-transform: uppercase; }
 .st-h { font-size: 1.25rem; line-height: 1.2; margin: 0; text-transform: uppercase; }
-.hint { color: var(--color-text-secondary); margin: 0; max-width: 70ch; }
+.hint { color: var(--color-text-secondary); margin: 0; max-width: 55ch; }
 .msg { margin: 0; font-weight: 600; }
 .msg:empty { display: none; }
 .msg p { margin: var(--space-2) 0 0; }
@@ -215,7 +215,8 @@ main:focus { outline: none; }
 .btn.ter:hover { background: var(--color-bg-fill-secondary-hover); }
 .btn.ter:active { background: var(--color-bg-fill-secondary-active); }
 .btn.icone { padding: 0; width: var(--size-target); text-decoration: none; flex: none; }
-.btn.danger { background: var(--color-bg-fill-danger); color: var(--color-text-on-fill-danger); border-color: var(--color-bg-fill-danger); }
+/* Blanc sur rouge signal : contraste de 4,3, suffisant pour un grand texte seulement (19 px gras) */
+.btn.danger { font-size: 1.1875rem; background: var(--color-bg-fill-danger); color: var(--color-text-on-fill-danger); border-color: var(--color-bg-fill-danger); }
 .btn.danger:hover { background: var(--color-bg-fill-danger-hover); border-color: var(--color-bg-fill-danger-hover); }
 .btn.small { padding: var(--space-2) var(--space-3); }
 .btn.big { min-height: 60px; font-size: 1.125rem; }
@@ -234,11 +235,22 @@ main:focus { outline: none; }
 /* Lien seul sous un texte : son libellé reste sur la verticale du texte */
 .sect > .confirm:not(.open) > .btn.ter { margin-left: calc(-1 * var(--space-2) - 2px); }
 .confirm.open { display: grid; flex: 1 1 100%; width: 100%; }
-.confirm-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: var(--space-2); }
+/* 160 px : « définitivement » tient en entier ; sinon (320 px) les deux boutons s'empilent */
+.confirm-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); }
 .confirm-d { grid-column: 1 / -1; margin: 0; font-weight: 600; }
+/* Écran large : deux boutons assez larges pour que le libellé reste sur une ligne */
+@media (min-width: 720px) {
+  .confirm-box { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+}
 .grp-i { display: grid; }
 .grp > .grp-i { grid-column: 1 / -1; }
 .grp-i:empty { display: none; }
+/* Consultation : trois actions de même largeur, empilées au téléphone */
+#viewActions { grid-template-columns: minmax(0, 1fr); }
+#viewActions > .grp-i { grid-column: auto; }
+@media (min-width: 560px) {
+  #viewActions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 /* Accueil : chaque debrief est une ligne, séparée de la suivante par un filet */
 .nav2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
@@ -251,8 +263,8 @@ main:focus { outline: none; }
 .list > .card:first-child { border-top: 0; }
 .card-h { display: flex; justify-content: space-between; gap: var(--space-3); align-items: flex-start; }
 .card-t { font-size: 1.125rem; line-height: 1.33; overflow-wrap: anywhere; }
-.card-m { margin: 0; color: var(--color-text-secondary); }
-.card-r { margin: 0; font-weight: 600; }
+.card-m { margin: 0; color: var(--color-text-secondary); max-width: 55ch; }
+.card-r { margin: 0; font-weight: 600; max-width: 55ch; }
 .card-a { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-1); }
 .card-a .grp { flex: 1 1 0; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
 .card-a .btn { padding-inline: var(--space-2); }
@@ -262,6 +274,7 @@ main:focus { outline: none; }
 .vide { display: grid; gap: var(--space-1); padding: var(--space-5) 0; border-top: 1px solid var(--color-border-separator); }
 .vide strong { font-size: 1.125rem; }
 .vide p { margin: 0; color: var(--color-text-secondary); max-width: 60ch; }
+.vide .btn { margin-top: var(--space-2); }
 
 /* Volets repliés : une ligne à toucher, un chevron, un filet. Jamais de boîte. */
 .fold { border-top: 1px solid var(--color-border-separator); }
@@ -387,7 +400,7 @@ input:disabled, textarea:disabled { opacity: .7; }
 
 /* Historique */
 .filters { display: grid; gap: var(--space-2); }
-.hist { display: grid; }
+.hist { display: grid; gap: var(--space-2); }
 .form { display: grid; gap: var(--space-3); }
 .sect { display: grid; gap: var(--space-3); padding-top: var(--space-5); border-top: 1px solid var(--color-border-separator); }
 .sect.premier { border-top: 0; padding-top: 0; }
@@ -490,9 +503,11 @@ input:disabled, textarea:disabled { opacity: .7; }
 .reste-q { display: grid; gap: 0; width: 100%; min-height: var(--size-target); padding: var(--space-2) 0; text-align: left; border: 0; background: transparent; color: var(--color-text-primary); font: 600 1rem/1.5 var(--f-body); cursor: pointer; }
 .reste-q:hover { background: var(--color-bg-fill-secondary-hover); }
 .reste-d { font-weight: 500; color: var(--color-text-secondary); }
-.reste-r { margin: 0; font-weight: 600; }
+.reste-r { margin: 0; font-weight: 600; max-width: 55ch; }
 .reste .fold-b, .volets { display: grid; }
 .volets .fold + .fold { margin-top: 0; }
+/* Sous les volets, le filet du titre suivant suffit */
+.reste .fold:last-of-type { border-bottom: 0; }
 .reste-l { padding-bottom: var(--space-3); }
 .phase-t.sect { padding-top: var(--space-5); border-top: 1px solid var(--color-border-separator); }
 

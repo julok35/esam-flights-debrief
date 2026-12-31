@@ -18,7 +18,8 @@ import {
   lireTheme,
   appliquerTheme,
   garderTheme,
-  suivreBandeau
+  suivreBandeau,
+  lienEvitement
 } from './util.js';
 import { APP_VERSION } from './version.js';
 import { CHOIX_ROLE } from './config.js';
@@ -219,6 +220,8 @@ function route() {
   });
 }
 
+var ecranAffiche = null; // adresse du dernier écran dessiné, null avant le premier
+
 // Chaque écran remet à zéro les fonctions de mise à jour (reg) avant de se dessiner : voir route()
 function screen(nodes, title) {
   app.textContent = '';
@@ -227,6 +230,11 @@ function screen(nodes, title) {
   });
   document.title = (title ? title + ' - ' : '') + 'Debrief drone ESAM';
   window.scrollTo(0, 0);
+  // Après un changement d'écran (ou si l'élément actif a disparu), la tabulation suivante entre dans le contenu.
+  // Pas au premier affichage de la page.
+  if (ecranAffiche !== null && (ecranAffiche !== location.hash || document.activeElement === document.body))
+    app.focus({ preventScroll: true });
+  ecranAffiche = location.hash;
 }
 
 function ficheTitle(f) {
@@ -308,7 +316,7 @@ function supprimerFiche(id, apres, libelle) {
 function ficheCard(f) {
   var id = f.debrief_id;
   var carte = carteDe(f);
-  var del = supprimerFiche(id, home);
+  var del = supprimerFiche(id, () => home().then(focusApresSuppression));
   var resume = ficheResume(q, f);
   // Debrief non terminé : ce qu'il reste à renseigner avant de le clore
   var reste = f.statut === 'termine' ? null : M.resteAFaire(q, f);
@@ -358,6 +366,13 @@ function ficheCard(f) {
   );
 }
 
+/** Après une suppression depuis l'accueil : le focus revient sur le titre de la liste, ou sur le contenu si elle est
+ * vide. */
+function focusApresSuppression() {
+  var titre = $('histTitre');
+  (titre && !titre.hidden ? titre : app).focus({ preventScroll: true });
+}
+
 function home() {
   cur = null;
   var seq = navSeq;
@@ -367,7 +382,7 @@ function home() {
     var fl = loadFiltres();
     var listBox = h('div', { class: 'hist', id: 'histList' });
     var count = h('p', { class: 'hint', id: 'ficheCount', role: 'status', 'aria-live': 'polite' });
-    var titre = h('h2', { class: 'sec-t' }, 'Debriefs');
+    var titre = h('h2', { class: 'sec-t', id: 'histTitre', tabindex: '-1' }, 'Debriefs');
     var filters = h('div', { class: 'filters', id: 'filters' });
 
     function drawList() {
@@ -392,6 +407,13 @@ function home() {
           : shown.length + ' sur ' + all.length + ' debriefs';
       if (!shown.length) {
         listBox.appendChild(h('p', { class: 'hint', id: 'noMatch' }, 'Aucun debrief ne correspond à ces critères.'));
+        listBox.appendChild(
+          h(
+            'button',
+            { type: 'button', class: 'btn sec', id: 'clearFilters', onclick: effacerFiltres },
+            'Effacer les filtres'
+          )
+        );
         return;
       }
       listBox.appendChild(h('ul', { class: 'list', id: 'ficheList' }, shown.map(ficheCard)));
@@ -400,6 +422,13 @@ function home() {
       fl[k] = v;
       saveFiltres(fl);
       drawList();
+    }
+    function effacerFiltres() {
+      Object.assign(fl, { texte: '', etat: 'tous', annee: '' });
+      saveFiltres(fl);
+      drawFilters();
+      drawList();
+      titre.focus({ preventScroll: true });
     }
     function drawFilters() {
       filters.textContent = '';
@@ -604,20 +633,30 @@ function importBox() {
     id: 'importFile',
     accept: '.md,text/markdown,text/plain',
     multiple: true,
-    class: 'offscreen'
+    class: 'offscreen',
+    tabindex: '-1'
   });
-  var dir = h('input', { type: 'file', id: 'importDir', class: 'offscreen' });
+  var dir = h('input', { type: 'file', id: 'importDir', class: 'offscreen', tabindex: '-1' });
   var dirOk = 'webkitdirectory' in dir;
   if (dirOk) dir.webkitdirectory = true;
   var msg = h('div', { class: 'msg', id: 'importMsg', role: 'status', 'aria-live': 'polite' });
-  function run(text) {
+  function refuser(texte) {
+    msg.textContent = texte;
+    msg.className = 'msg err';
+  }
+  /** nom : fichier d'origine, absent pour un texte collé. */
+  function run(text, nom) {
     msg.textContent = '';
+    if (!text.trim() && !nom) return refuser("Colle d'abord le texte de la note.");
     var r = readNote(q, text);
-    if (r.erreur) {
-      msg.textContent = "Aucun debrief lisible dans cette note : vérifie qu'elle a été exportée par l'appli.";
-      msg.className = 'msg err';
-      return;
-    }
+    if (r.erreur)
+      return refuser(
+        nom
+          ? nom + " : ce n'est pas une note de debrief (.md exportée par l'appli)."
+          : "Aucun debrief lisible dans cette note : vérifie qu'elle a été exportée par l'appli."
+      );
+    // Seule une note lisible est recopiée dans le champ
+    if (nom) ta.value = text;
     var st = r.fiche;
     store.get(st.debrief_id).then(function (existing) {
       if (!existing) return save(st, r);
@@ -664,8 +703,7 @@ function importBox() {
     if (!fs.length) return;
     if (fs.length > 1) return importMany(fs, msg);
     fs[0].text().then(function (t) {
-      ta.value = t;
-      run(t);
+      run(t, fs[0].name);
     });
   });
   dir.addEventListener('change', function () {
@@ -693,8 +731,18 @@ function importBox() {
       h(
         'div',
         { class: 'grp long' },
-        h('label', { class: 'btn sec', for: 'importFile' }, 'Choisir des fichiers'),
-        dirOk ? h('label', { class: 'btn sec', for: 'importDir' }, 'Choisir un dossier') : null
+        h(
+          'button',
+          { type: 'button', class: 'btn sec', id: 'importFiles', onclick: () => file.click() },
+          'Choisir des fichiers'
+        ),
+        dirOk
+          ? h(
+              'button',
+              { type: 'button', class: 'btn sec', id: 'importFolder', onclick: () => dir.click() },
+              'Choisir un dossier'
+            )
+          : null
       ),
       file,
       dir,
@@ -794,7 +842,7 @@ function carteBox(f) {
         h(
           'a',
           { class: 'btn sec wide', href: 'carte.html#debrief=' + encodeURIComponent(f.debrief_id), id: 'ajouterCarte' },
-          'Ajouter la carte des vols'
+          'Ajouter la carte'
         )
       );
   });
@@ -1386,7 +1434,7 @@ function statsScreen() {
     function draw() {
       var list = periode === '12m' ? recents : filterFiches(q, all, { annee: periode });
       body.textContent = '';
-      tableau(q, list).forEach(function (n) {
+      tableau(q, list, all.length).forEach(function (n) {
         body.appendChild(n);
       });
     }
@@ -1410,7 +1458,7 @@ function statsScreen() {
     screen(
       [
         pageBar('Tableau de bord'),
-        cloud.signedIn() ? null : h('p', { class: 'hint' }, 'Debriefs de cet appareil seulement.'),
+        cloud.signedIn() || !all.length ? null : h('p', { class: 'hint' }, 'Debriefs de cet appareil seulement.'),
         filtre,
         body
       ],
@@ -1717,6 +1765,7 @@ function start() {
   initTheme();
   initNet();
   suivreBandeau();
+  lienEvitement();
   fetch('questionnaire.json')
     .then(function (r) {
       if (!r.ok) throw new Error(r.status);

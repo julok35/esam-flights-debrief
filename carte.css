@@ -12,11 +12,13 @@
   .band-lien { padding: 0 var(--space-1); }
 }
 .zone { min-width: 0; display: grid; gap: var(--space-3); }
+/* Accueil de la page (dépôt et liste) : une colonne, alignée sur le titre ; la carte calculée garde toute la largeur */
+#z-depot, #z-liste { max-width: 720px; }
 
 /* Nouvelle carte : pas de boîte, le dépôt de fichiers se signale seulement pendant le glisser */
 .depot { display: grid; gap: var(--space-3); border-radius: var(--radius-control); }
 .depot.survol { outline: 3px dashed var(--color-border-focus); outline-offset: var(--space-2); background: var(--color-bg-subtle); }
-.depot p { margin: 0; max-width: 70ch; }
+.depot p { margin: 0; max-width: 55ch; }
 .depot .grp { width: min(100%, 560px); }
 #recu:not(:empty) { display: grid; gap: var(--space-3); }
 #recu > .btn { width: min(100%, 560px); }

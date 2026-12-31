@@ -121,3 +121,15 @@ export function toast(msg) {
     Math.min(12000, Math.max(2500, 1200 + String(msg).length * 70))
   );
 }
+
+/** Lien « Aller au contenu » : place le focus sur le contenu sans toucher à l'adresse, qui sert au routage. */
+export function lienEvitement() {
+  var lien = document.querySelector('.skip');
+  if (!lien) return;
+  lien.addEventListener('click', function (e) {
+    e.preventDefault();
+    var app = $('app');
+    app.focus({ preventScroll: true });
+    app.scrollIntoView({ block: 'start' });
+  });
+}

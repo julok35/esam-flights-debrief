@@ -81,7 +81,12 @@ function errMsg(status, body, path) {
   var b = body || {};
   var raw = b.msg || b.message || b.error_description || b.error || '';
   var p = path || '';
-  if (status === 0) return 'Pas de réseau : la synchronisation reprendra plus tard.';
+  // Connexion (lien, code) : rien à synchroniser tant qu'on n'est pas connecté. Le renouvellement de la session
+  // (token) se fait, lui, pendant une synchronisation.
+  if (status === 0)
+    return /^\/auth\/(?!v1\/token)/.test(p)
+      ? "Pas de réseau : rien n'a été envoyé. Réessaie une fois connecté à internet."
+      : 'Pas de réseau : la synchronisation reprendra plus tard.';
   if (/^\/auth\/v1\/verify/.test(p) && (status === 400 || status === 403 || /expired|invalid/i.test(raw)))
     return 'Code incorrect ou expiré : demandes-en un nouveau.';
   if (status === 429 && (b.error_code === 'over_email_send_rate_limit' || /email rate limit/i.test(raw)))
@@ -93,7 +98,13 @@ function errMsg(status, body, path) {
     return 'Les cartes de couverture ne sont pas encore synchronisées : exécute une fois le script SQL des cartes (docs/SUPABASE.md).';
   if (b.code === '42P01' || /relation .* does not exist|schema cache/i.test(raw))
     return 'La table des fiches est absente : exécute le script SQL de docs/SUPABASE.md.';
-  return 'Erreur du serveur (' + status + ')' + (raw ? ' : ' + raw : '');
+  return (
+    'Erreur du serveur (' +
+    status +
+    ')' +
+    (raw ? ' : ' + raw.replace(/[.\s]+$/, '') : '') +
+    '. Réessaie dans quelques minutes.'
+  );
 }
 
 function call(path, opts) {
@@ -121,7 +132,7 @@ function call(path, opts) {
       },
       // Pas de réponse, ou réponse coupée en route
       function () {
-        throw new CloudError(errMsg(0), 'reseau');
+        throw new CloudError(errMsg(0, null, path), 'reseau');
       }
     );
 }

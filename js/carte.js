@@ -3,7 +3,19 @@
  * Dessin : scene.js. Enregistrement : cartes.js. Ce qui sort de l'appareil : les emprises des cartes vers l'IGN
  * (ign.js) et, si l'utilisateur est connecté, les cartes vers Supabase (cloud.js).
  * Adresses : #c=<carte> ouvre une carte enregistrée ; #debrief=<fiche> ouvre la carte de ce debrief, ou en prépare une. */
-import { $, h, ic, toast, frDate, THEMES, lireTheme, appliquerTheme, garderTheme, suivreBandeau } from './util.js';
+import {
+  $,
+  h,
+  ic,
+  toast,
+  frDate,
+  THEMES,
+  lireTheme,
+  appliquerTheme,
+  garderTheme,
+  suivreBandeau,
+  lienEvitement
+} from './util.js';
 import { APP_VERSION } from './version.js';
 import * as C from './couverture.js';
 import * as ign from './ign.js';
@@ -161,8 +173,14 @@ var minutes = (s) => (s < 60 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min
 /* ---------- Dépôt des fichiers ---------- */
 
 function depot() {
-  var choisir = h('input', { type: 'file', id: 'fichiers', multiple: true, class: 'offscreen' });
-  var dossier = h('input', { type: 'file', id: 'dossier', webkitdirectory: true, class: 'offscreen' });
+  var choisir = h('input', { type: 'file', id: 'fichiers', multiple: true, class: 'offscreen', tabindex: '-1' });
+  var dossier = h('input', {
+    type: 'file',
+    id: 'dossier',
+    webkitdirectory: true,
+    class: 'offscreen',
+    tabindex: '-1'
+  });
   [choisir, dossier].forEach(function (i) {
     i.addEventListener('change', function () {
       recevoir([].slice.call(i.files)).then(function () {
@@ -2017,6 +2035,7 @@ function enregistrer() {
 
 initTheme();
 suivreBandeau();
+lienEvitement();
 $('ver').textContent = 'v' + APP_VERSION;
 depot();
 fetch('questionnaire.json')
