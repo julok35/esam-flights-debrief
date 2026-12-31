@@ -3,6 +3,14 @@
  * Couleurs : tokens de app.css uniquement. */
 .carte .band-in, .carte main { max-width: 1240px; }
 .band-lien { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: var(--size-target); padding: 0 var(--space-2); font-weight: 700; color: var(--color-text-on-band); }
+/* Bandeau : le lien pousse à droite, la bascule de thème le suit. Le titre passe sur deux lignes quand la place manque */
+.carte .band .theme { margin-left: 0; }
+.carte .band h1 { white-space: normal; }
+@media (max-width: 380px) {
+  .carte .band-in { gap: var(--space-1); padding-left: var(--space-3); padding-right: var(--space-3); }
+  .carte .band h1 { font-size: 1.125rem; }
+  .band-lien { padding: 0 var(--space-1); }
+}
 .zone { min-width: 0; display: grid; gap: var(--space-3); }
 
 /* Nouvelle carte : pas de boîte, le dépôt de fichiers se signale seulement pendant le glisser */
@@ -75,6 +83,10 @@
 .coche input { width: 24px; height: 24px; flex: none; accent-color: var(--color-bg-fill-selected); margin: 0; }
 .coche span { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .coche small { color: var(--color-text-secondary); font-size: 1rem; }
+/* Debrief à relier : une ligne par debrief */
+.debriefs { display: grid; }
+.debriefs .coche { display: flex; padding: var(--space-1) 0; }
+.debriefs .coche span { flex: 1; min-width: 0; column-gap: var(--space-3); row-gap: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .criteres { display: grid; gap: var(--space-2); }
 .criteres .coche { align-items: start; padding: var(--space-1) 0; }
 .criteres .coche { display: flex; }

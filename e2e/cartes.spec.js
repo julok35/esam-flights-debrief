@@ -81,7 +81,8 @@ test('carte et debrief : reliés depuis la carte, depuis la fiche, puis changés
   // Depuis la carte : le debrief du même jour est proposé en premier
   await creerCarte(page, [S1]);
   await expect(page.locator('#z-lien')).toContainText('Un debrief du même jour existe');
-  await expect(page.locator('#choixDebrief option').first()).toContainText('Même jour');
+  await expect(page.locator('#choixDebrief label').first()).toContainText('Même jour');
+  await expect(page.locator('#choixDebrief input[type="radio"]').first()).toBeChecked();
   await page.click('#relier');
   await expect(page.locator('#debriefRelie')).toContainText('Rex');
   await page.click('#versDebrief');

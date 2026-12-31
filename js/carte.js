@@ -3,7 +3,7 @@
  * Dessin : scene.js. Enregistrement : cartes.js. Ce qui sort de l'appareil : les emprises des cartes vers l'IGN
  * (ign.js) et, si l'utilisateur est connecté, les cartes vers Supabase (cloud.js).
  * Adresses : #c=<carte> ouvre une carte enregistrée ; #debrief=<fiche> ouvre la carte de ce debrief, ou en prépare une. */
-import { $, h, ic, toast, frDate, lireTheme, appliquerTheme, suivreBandeau } from './util.js';
+import { $, h, ic, toast, frDate, THEMES, lireTheme, appliquerTheme, garderTheme, suivreBandeau } from './util.js';
 import { APP_VERSION } from './version.js';
 import * as C from './couverture.js';
 import * as ign from './ign.js';
@@ -75,6 +75,26 @@ var cote = h('div', { id: 'cote' });
 });
 atelier.appendChild(cote);
 app.appendChild(atelier);
+
+/* ---------- Thème ---------- */
+
+function applyTheme(t) {
+  appliquerTheme(t);
+  var b = $('themeBtn');
+  b.setAttribute('data-theme-choix', t);
+  b.setAttribute('aria-label', 'Thème ' + t + ', toucher pour changer');
+  b.title = 'Thème : ' + t;
+}
+function initTheme() {
+  var t = lireTheme();
+  applyTheme(t);
+  $('themeBtn').addEventListener('click', function () {
+    t = THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
+    garderTheme(t);
+    applyTheme(t);
+    toast('Thème ' + t);
+  });
+}
 
 /* ---------- Petits composants ---------- */
 
@@ -589,6 +609,48 @@ function bandeau() {
   );
 }
 
+/** Choix du debrief à relier : boutons radio quand il y en a peu, liste déroulante au-delà. */
+var RADIOS_MAX = 5;
+function choixDebrief(possibles, courant) {
+  var attrs = { id: 'choixDebrief', 'aria-label': 'Debrief à relier' };
+  if (possibles.length > RADIOS_MAX) {
+    var liste = h(
+      'select',
+      attrs,
+      possibles.map((p) =>
+        h(
+          'option',
+          { value: p.fiche.debrief_id },
+          (p.memeJour ? 'Même jour : ' : '') + titreFiche(p.fiche) + (p.prise ? ' (a déjà une carte)' : '')
+        )
+      )
+    );
+    liste.value = courant;
+    return { el: liste, valeur: () => liste.value };
+  }
+  var groupe = h(
+    'div',
+    Object.assign({ class: 'coches debriefs', role: 'radiogroup' }, attrs),
+    possibles.map(function (p) {
+      var i = h('input', { type: 'radio', name: 'choixDebrief', value: p.fiche.debrief_id });
+      i.checked = p.fiche.debrief_id === courant;
+      return h(
+        'label',
+        { class: 'coche' },
+        i,
+        h(
+          'span',
+          null,
+          h('strong', null, titreFiche(p.fiche)),
+          p.memeJour ? h('small', null, 'Même jour') : null,
+          p.prise ? h('small', null, 'a déjà une carte') : null
+        )
+      );
+    })
+  );
+  return { el: groupe, valeur: () => groupe.querySelector('input:checked').value };
+}
+
 /** Sous la carte : le debrief relié, ou le choix du debrief, et le nom de la carte. */
 function lier(choisir) {
   var z = zones.lien;
@@ -631,18 +693,7 @@ function lier(choisir) {
       );
     else {
       var possibles = K.fichesPossibles(x[0], x[1], carte);
-      var choix = h(
-        'select',
-        { id: 'choixDebrief', 'aria-label': 'Debrief à relier' },
-        possibles.map((p) =>
-          h(
-            'option',
-            { value: p.fiche.debrief_id },
-            (p.memeJour ? 'Même jour : ' : '') + titreFiche(p.fiche) + (p.prise ? ' (a déjà une carte)' : '')
-          )
-        )
-      );
-      if (carte.debrief_id && f) choix.value = carte.debrief_id;
+      var choix = choixDebrief(possibles, f ? carte.debrief_id : possibles[0].fiche.debrief_id);
       boite.appendChild(
         h(
           'p',
@@ -652,12 +703,16 @@ function lier(choisir) {
             : 'Aucun debrief du même jour : vérifie la date, ou crée la fiche.'
         )
       );
-      boite.appendChild(choix);
+      boite.appendChild(choix.el);
       boite.appendChild(
         h(
           'div',
           { class: 'grp' },
-          h('button', { type: 'button', class: 'btn', id: 'relier', onclick: () => relier(choix.value) }, 'Relier'),
+          h(
+            'button',
+            { type: 'button', class: 'btn', id: 'relier', onclick: () => relier(choix.valeur()) },
+            'Relier le debrief'
+          ),
           f
             ? h('button', { type: 'button', class: 'btn sec', id: 'detacher', onclick: () => relier(null) }, 'Détacher')
             : null
@@ -1960,7 +2015,7 @@ function enregistrer() {
   }, 'image/png');
 }
 
-appliquerTheme(lireTheme());
+initTheme();
 suivreBandeau();
 $('ver').textContent = 'v' + APP_VERSION;
 depot();

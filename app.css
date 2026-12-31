@@ -438,17 +438,19 @@ input:disabled, textarea:disabled { opacity: .7; }
 .st-grid { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-1); }
 .st-h.sep { margin-top: var(--space-5); }
 .evo { display: grid; gap: var(--space-3); }
-.evo-chart { display: grid; gap: var(--space-1); }
+.evo-chart { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.evo-defile { display: grid; gap: var(--space-1); min-width: min-content; }
 .evo-plot { display: grid; gap: 2px; height: 148px; align-items: stretch; border-bottom: 1px solid var(--color-border-control); }
 .evo-col { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 2px; min-width: 0; padding: 0; border: 0; border-radius: 4px 4px 0 0; background: transparent; color: var(--color-text-primary); font: 700 1rem/1 var(--f-body); cursor: pointer; touch-action: manipulation; }
+/* Contour de focus à l'intérieur : le conteneur qui défile rognerait un contour extérieur */
+.evo-col:focus-visible { outline-offset: -3px; box-shadow: none; }
 .evo-col[aria-pressed="true"] { background: var(--color-bg-subtle); box-shadow: inset 0 0 0 2px var(--color-text-primary); }
 .evo-n { text-align: center; font-variant-numeric: tabular-nums; }
 .evo-bar { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: 28px; margin: 0 auto; border-radius: 4px 4px 0 0; background: var(--color-chart-accent); overflow: hidden; }
 .evo-col.part .evo-bar { background: var(--color-chart-base); }
 .evo-acc { display: block; background: var(--color-chart-accent); border-top: 2px solid var(--color-bg-page); }
 .evo-x { display: grid; gap: 2px; min-height: 1.5em; color: var(--color-text-secondary); }
-.evo-tick { white-space: nowrap; overflow: visible; min-width: 0; }
-.evo-tick.fin { display: flex; justify-content: flex-end; }
+.evo-tick { display: flex; flex-direction: column; align-items: center; line-height: 1.5; white-space: nowrap; min-width: 0; }
 .evo-leg { margin: 0; }
 .evo-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: baseline; }
 .evo-key.base { background: var(--color-chart-base); }

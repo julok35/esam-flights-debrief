@@ -99,9 +99,37 @@ function evolutionBlock(q, list) {
   var detail = h('p', { class: 'evo-d', id: 'evoDetail', role: 'status', 'aria-live': 'polite' });
   var legende = h('p', { class: 'evo-leg', 'aria-hidden': 'true' });
   var chiffres = h('ul', { class: 'bars' });
-  var cols = 'repeat(' + ps.length + ', minmax(0, 1fr))';
+  var cols = 'repeat(' + ps.length + ', minmax(44px, 1fr))';
   plot.style.gridTemplateColumns = cols;
   axe.style.gridTemplateColumns = cols;
+  // Tracé et axe défilent ensemble quand les colonnes ne tiennent pas
+  var cadre = h('div', { class: 'evo-chart' }, h('div', { class: 'evo-defile' }, plot, axe));
+  // Sous chaque colonne, la période ; l'année à la première, à chaque changement et, s'il y a la place, à la dernière
+  var annees = [];
+  if (ev.grain !== 'annee') {
+    var montree = 0;
+    ps.forEach(function (p, i) {
+      var an = p.id.slice(0, 4);
+      if (i === 0 || an !== ps[i - 1].id.slice(0, 4) || (i === ps.length - 1 && i - montree >= 2)) {
+        annees[i] = an;
+        montree = i;
+      }
+    });
+  }
+
+  /** Fait défiler le graphique, juste ce qu'il faut, pour que la colonne soit entière dans le champ. */
+  function amener(col) {
+    var c = cadre.getBoundingClientRect();
+    var r = col.getBoundingClientRect();
+    if (r.left < c.left) cadre.scrollLeft -= c.left - r.left;
+    else if (r.right > c.right) cadre.scrollLeft += r.right - c.right;
+  }
+  /** La période la plus récente, ou la colonne choisie s'il y en a une. */
+  function caler() {
+    var col = plot.querySelector('[aria-pressed="true"]');
+    if (col) amener(col);
+    else cadre.scrollLeft = cadre.scrollWidth;
+  }
 
   function def() {
     return MESURES.find(function (m) {
@@ -117,7 +145,7 @@ function evolutionBlock(q, list) {
     plot.textContent = '';
     axe.textContent = '';
     chiffres.textContent = '';
-    ps.forEach(function (p) {
+    ps.forEach(function (p, i) {
       var barre = h('span', { class: 'evo-bar' });
       barre.style.height = (p.n ? Math.max(4, Math.round((p.n * PLOT_H) / max)) : 0) + 'px';
       if (mesure && p.n && p[mesure]) {
@@ -137,14 +165,23 @@ function evolutionBlock(q, list) {
             onclick: function () {
               choisie = choisie === p.id ? null : p.id;
               draw();
+            },
+            onfocus: function (e) {
+              if (e.target.matches(':focus-visible')) amener(e.target);
             }
           },
-          // Valeur écrite au-dessus de la colonne tant qu'il y a la place (peu de colonnes)
-          ps.length <= 14 && p.n ? h('span', { class: 'evo-n', 'aria-hidden': 'true' }, String(p.n)) : null,
+          p.n ? h('span', { class: 'evo-n', 'aria-hidden': 'true' }, String(p.n)) : null,
           barre
         )
       );
-      axe.appendChild(h('span', { class: 'evo-tick' + (p.fin ? ' fin' : '') }, p.tick));
+      axe.appendChild(
+        h(
+          'span',
+          { class: 'evo-tick' },
+          h('span', null, p.l.split(' ')[0]),
+          annees[i] ? h('span', null, annees[i]) : null
+        )
+      );
       chiffres.appendChild(bar(p.l, p.n, null, max));
       if (mesure && p[mesure]) chiffres.lastChild.querySelector('.bar-v').textContent += ', dont ' + p[mesure];
     });
@@ -164,8 +201,11 @@ function evolutionBlock(q, list) {
       legende.appendChild(h('span', { class: 'evo-key acc' }));
       legende.appendChild(document.createTextNode(' dont ' + def().dont));
     }
+    caler();
   }
   draw();
+  // Le premier calage attend que le graphique soit dans la page ; il est refait si sa largeur change
+  if (typeof ResizeObserver === 'function') new ResizeObserver(caler).observe(cadre);
   return h(
     'section',
     { class: 'sect evo', id: 'statsMois' },
@@ -183,7 +223,7 @@ function evolutionBlock(q, list) {
         draw();
       }
     ),
-    h('div', { class: 'evo-chart' }, plot, axe),
+    cadre,
     legende,
     detail,
     h('details', { class: 'evo-table' }, h('summary', null, 'Chiffres'), chiffres)

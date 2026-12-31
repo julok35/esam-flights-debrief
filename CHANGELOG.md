@@ -22,6 +22,7 @@ Refonte de l'interface, questionnaire inchangé (2.2) : aucune question ajoutée
 - Consultation : titre et état une seule fois en tête, section vide non affichée. Écran de la note : résumé court (« Reste 19 questions et 2 champs de la fiche »), le détail étant dans les volets.
 - Grilles : une valeur par défaut est teintée et dite sur sa ligne (« par défaut ») tant qu'elle n'est pas confirmée, sans légende ni pointillé.
 - Tableau de bord, « Ce qui revient » : libellé sur toute la largeur, nombre à droite de la barre. Carte : part du temps écartée par chaque critère alignée à droite, fichier refusé signalé comme ignoré.
+- Carte : debrief à relier choisi par boutons radio quand il y en a peu. Bascule de thème dans le bandeau de la carte. Tableau de bord : colonnes du graphique d'au moins 44 px, valeur écrite sur chacune, défilement calé sur la période la plus récente.
 
 ## 1.12.0 - 2026-12-28
 
