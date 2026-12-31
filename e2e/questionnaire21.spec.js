@@ -195,5 +195,6 @@ test('statistiques : debriefs non terminés dans « Fiches à vérifier », avec
   await expect(li).toContainText('À chaud fait');
   await expect(page.locator('#aVerifier [data-verif="incoherences"]')).toHaveCount(0);
   await li.locator('a').click();
-  await expect(page.locator('#viewNote')).toContainText('Pistache');
+  await expect(page.locator('.fbar-t')).toContainText('Pistache');
+  await expect(page.locator('#viewNote')).toBeVisible();
 });

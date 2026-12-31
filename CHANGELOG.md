@@ -16,6 +16,12 @@ Refonte de l'interface, questionnaire inchangé (2.2) : aucune question ajoutée
 - États : échec d'enregistrement expliqué avec l'issue (garder l'appli ouverte, exporter la note), messages en bas d'écran sur toute la largeur et affichés plus longtemps quand ils sont longs, bandeau « Hors ligne » sous l'en-tête, bouton d'envoi du lien de connexion occupé pendant l'envoi.
 - Visuel : plus de boîte dans une boîte (les sections se séparent par l'espace, un titre et un filet), bordures des champs à 3:1 de contraste, texte à 16 px au moins partout, icônes dessinées à la place des caractères, bandeau sombre en thème sombre, couleurs par tokens sémantiques (`--color-[élément]-[priorité]-[état]`).
 - « Cet appareil » remplace « ce téléphone » dans tous les messages.
+- Écran large : tous les onglets des phases sont visibles (ils passent à la ligne), l'onglet courant n'est plus hors champ.
+- Thème sombre : une option cochée est claire, le jaune plein reste réservé au bouton principal.
+- Accueil sur téléphone : l'état du debrief passe au-dessus du titre, le numéro Pat'rouille manquant n'est dit qu'une fois, « Compléter » ou « Modifier » toujours à gauche de « Consulter ».
+- Consultation : titre et état une seule fois en tête, section vide non affichée. Écran de la note : résumé court (« Reste 19 questions et 2 champs de la fiche »), le détail étant dans les volets.
+- Grilles : une valeur par défaut est teintée et dite sur sa ligne (« par défaut ») tant qu'elle n'est pas confirmée, sans légende ni pointillé.
+- Tableau de bord, « Ce qui revient » : libellé sur toute la largeur, nombre à droite de la barre. Carte : part du temps écartée par chaque critère alignée à droite, fichier refusé signalé comme ignoré.
 
 ## 1.12.0 - 2026-12-28
 

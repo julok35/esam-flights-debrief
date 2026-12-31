@@ -251,14 +251,21 @@ function grid(ctx, field, reg) {
         btn.disabled = ro;
       });
       x.row.classList.toggle('hl', s.highlighted);
-      x.tag.textContent = s.highlighted ? ' Signalé à chaud' : s.prefilled ? ' Prérempli à chaud' : '';
+      var defaut = !s.explicit && !s.highlighted && !s.prefilled;
+      x.tag.textContent = s.highlighted
+        ? ' Signalé à chaud'
+        : s.prefilled
+          ? ' Prérempli à chaud'
+          : defaut
+            ? ' par défaut'
+            : '';
+      x.tag.classList.toggle('defaut', defaut);
       if (x.obs) setVisible(x.obs, s.value === field.observer);
     });
   });
   return h(
     'div',
     { class: 'grid' },
-    h('p', { class: 'hint' }, 'En pointillé : valeur par défaut, à confirmer ou à changer.'),
     rows.map(function (x) {
       return x.row;
     })

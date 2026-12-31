@@ -312,7 +312,8 @@ function ficheCard(f) {
   var resume = ficheResume(q, f);
   // Debrief non terminé : ce qu'il reste à renseigner avant de le clore
   var reste = f.statut === 'termine' ? null : M.resteAFaire(q, f);
-  var meta = [f.answers.patrouille || "Sans numéro Pat'rouille"]
+  // Numéro manquant : dit une seule fois, par le reste à faire tant que le debrief n'est pas clos
+  var meta = (f.answers.patrouille ? [f.answers.patrouille] : reste ? [] : ["Sans numéro Pat'rouille"])
     .concat(resume ? resume.split(' ; ') : [])
     .concat('modifié le ' + dateTime(f.maj));
   var voir = h(
@@ -345,11 +346,11 @@ function ficheCard(f) {
     h(
       'div',
       { class: 'card-a' },
-      // L'action la plus probable d'abord : compléter un debrief en cours, relire un debrief terminé
+      // Ordre fixe : la saisie à gauche, la lecture à droite
       h(
         'div',
         { class: 'grp' },
-        reste ? [ouvrir, voir] : [voir, ouvrir],
+        [ouvrir, voir],
         carte ? h('a', { class: 'btn sec', href: lienCarte(carte), 'data-act': 'carte' }, 'Carte') : null
       ),
       del
@@ -721,13 +722,13 @@ function viewScreen() {
       h(
         'div',
         { class: 'fbar' },
+        h('div', { class: 'fbar-n' }, retourAccueil()),
         h(
           'div',
-          { class: 'fbar-n' },
-          retourAccueil(),
-          h('span', { class: 'saved' }, M.statutLabel(q, cur.statut) + ' · modifié le ' + dateTime(cur.maj))
-        ),
-        h('div', { class: 'fbar-t' }, h('strong', null, ficheTitle(cur)))
+          { class: 'fbar-t' },
+          h('strong', null, ficheTitle(cur)),
+          h('span', { class: 'fbar-m' }, M.statutLabel(q, cur.statut) + ' · modifié le ' + dateTime(cur.maj))
+        )
       ),
       resteBox(false),
       h(
@@ -889,7 +890,8 @@ function montrerOnglet(nav) {
     var a = nav.querySelector('[aria-current="page"]');
     if (!a || !nav.isConnected) return;
     var marge = 48;
-    var g = a.offsetLeft - nav.offsetLeft;
+    // La rangée est collante, donc positionnée : offsetLeft est déjà mesuré depuis elle
+    var g = a.offsetLeft;
     if (g - marge < nav.scrollLeft) nav.scrollLeft = Math.max(0, g - marge);
     else if (g + a.offsetWidth + marge > nav.scrollLeft + nav.clientWidth)
       nav.scrollLeft = g + a.offsetWidth + marge - nav.clientWidth;
@@ -1079,7 +1081,10 @@ function resteBox(avecClore) {
     )
   );
   box.appendChild(
-    r.total ? h('p', { class: 'reste-r' }, M.resteResume(r) + '.') : h('p', { class: 'msg ok' }, 'Tout est renseigné.')
+    r.total
+      ? // Sur l'écran de la note, le détail par phase est porté par les volets juste dessous
+        h('p', { class: 'reste-r' }, M.resteResume(r, avecClore) + '.')
+      : h('p', { class: 'msg ok' }, 'Tout est renseigné.')
   );
   // Clore d'abord (rien n'est obligatoire), le détail question par question ensuite
   if (avecClore && !termine && !ctx.readOnly()) {

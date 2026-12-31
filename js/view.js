@@ -118,5 +118,16 @@ export function noteNodes(md) {
     out.push(h('p', { class: 'v-p' }, inline(l)));
     i += 1;
   }
-  return out;
+  // En lecture : le titre figure déjà en tête d'écran, et une section sans contenu n'apporte rien
+  var niveau = function (n) {
+    var m = n && /^v-h(\d)$/.exec(n.className);
+    return m ? Number(m[1]) : 0;
+  };
+  return out.filter(function (n, k) {
+    var lv = niveau(n);
+    if (!lv) return true;
+    if (lv === 1) return false;
+    var suite = niveau(out[k + 1]);
+    return k + 1 < out.length && !(suite && suite <= lv);
+  });
 }

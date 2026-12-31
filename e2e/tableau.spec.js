@@ -226,5 +226,6 @@ test('tableau de bord : tendances, évolution, ce qui revient avec les debriefs 
   await page.locator('#points > li').first().locator('summary').click();
   await page.locator('#points > li').first().locator('.rec-f a').first().click();
   await expect(page).toHaveURL(/\/voir$/);
-  await expect(page.locator('#viewNote')).toContainText('Animal 8');
+  await expect(page.locator('.fbar-t')).toContainText('Animal 8');
+  await expect(page.locator('#viewNote')).toBeVisible();
 });

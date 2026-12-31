@@ -140,7 +140,7 @@ function evolutionBlock(q, list) {
             }
           },
           // Valeur écrite au-dessus de la colonne tant qu'il y a la place (peu de colonnes)
-          ps.length <= 12 && p.n ? h('span', { class: 'evo-n', 'aria-hidden': 'true' }, String(p.n)) : null,
+          ps.length <= 14 && p.n ? h('span', { class: 'evo-n', 'aria-hidden': 'true' }, String(p.n)) : null,
           barre
         )
       );
@@ -201,7 +201,7 @@ function pointRow(q, r, entete) {
   var meta = [];
   if (r.serie >= 2) meta.push('Les ' + r.serie + ' derniers debriefs de suite');
   if (r.detail) meta.push(r.detail);
-  if (r.derniere) meta.push('Dernier : ' + frDate(r.derniere));
+  if (r.derniere) meta.push('Dernier\u00a0: ' + frDate(r.derniere));
   return h(
     'li',
     { class: 'rec', 'data-point': r.id },
@@ -212,8 +212,9 @@ function pointRow(q, r, entete) {
       h('span', { class: 'bar-v' }, r.n + ' sur ' + r.base + ' (' + r.pct + ' %)'),
       h('span', { class: 'bar-track', 'aria-hidden': 'true' }, fill)
     ),
-    t ? h('p', { class: 'rec-m' }, tendanceNode(t)) : null,
-    meta.length ? h('p', { class: 'rec-m' }, meta.join(' · ')) : null,
+    t || meta.length
+      ? h('p', { class: 'rec-m' }, t ? tendanceNode(t) : null, t && meta.length ? ' · ' : null, meta.join(' · '))
+      : null,
     h(
       'details',
       { class: 'rec-f' },

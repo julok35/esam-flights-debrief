@@ -103,7 +103,9 @@ test('historique : recherche sans accents, filtres par état et par année, cons
   await expect(page.locator('#ficheList .card')).toHaveCount(2);
   // Filtres gardés au retour sur l'accueil
   await page.locator('#ficheList [data-act="voir"]').first().click();
-  await expect(page.locator('#viewNote')).toContainText('Données Airdata');
+  // La section réservée aux données Airdata, vide, n'est pas affichée en lecture
+  await expect(page.locator('#viewNote')).toContainText('6. Analyse');
+  await expect(page.locator('#viewNote')).not.toContainText('Données Airdata');
   await expect(page.locator('#viewNote h3').first()).toBeVisible();
   await expect(page.locator('#viewNote')).not.toContainText('esam-debrief-data');
   await page.click('#homeBtn');

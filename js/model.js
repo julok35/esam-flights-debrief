@@ -620,8 +620,14 @@ export function resteAFaire(q, fiche) {
 }
 
 /** Résumé en une ligne, pour un debrief non terminé : « Reste 5 questions (Prépa 3, Vol 2) et 1 champ de la fiche (Numéro Pat'rouille) ». */
-export function resteResume(r) {
+export function resteResume(r, court) {
   if (!r.total) return 'Tout est renseigné, reste à clore';
+  if (court) {
+    var c = [];
+    if (r.questions) c.push(r.questions + (r.questions > 1 ? ' questions' : ' question'));
+    if (r.entete.length) c.push(r.entete.length + (r.entete.length > 1 ? ' champs' : ' champ') + ' de la fiche');
+    return 'Reste ' + c.join(' et ');
+  }
   var parts = [];
   if (r.questions)
     parts.push(

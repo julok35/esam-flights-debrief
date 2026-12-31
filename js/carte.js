@@ -232,7 +232,7 @@ async function recevoir(liste) {
       // Même fichier déposé deux fois : même nom et même instant de départ
       if (!lot.some((x) => x.nom === lu.nom && x.mesures[0].t === lu.mesures[0].t)) lot.push(lu);
     } catch (e) {
-      fichiers.refus.push(f.name + ' : ' + e.message + '.');
+      fichiers.refus.push(f.name + ' : ' + e.message + '. Fichier ignoré.');
     }
   }
   carte = null;
@@ -1064,7 +1064,8 @@ function parts() {
     e.textContent =
       k === 'cameras' && !ecranConnu()
         ? 'non vérifié, faute de SRT du flux Screen (fichier _S)'
-        : 'écarte ' + pourcent(somme((r) => r.manque.indexOf(k) >= 0) / tout) + ' du temps';
+        : 'écarte ' + pourcent(somme((r) => r.manque.indexOf(k) >= 0) / tout);
+    e.classList.toggle('long', k === 'cameras' && !ecranConnu());
   });
   var garde = tout ? somme(scanne) / tout : 0;
   $('compte').textContent = !tout

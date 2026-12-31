@@ -11,6 +11,7 @@
 .depot p { margin: 0; max-width: 70ch; }
 .depot .grp { width: min(100%, 560px); }
 #recu:not(:empty) { display: grid; gap: var(--space-3); }
+#recu > .btn { width: min(100%, 560px); }
 .recu { font-weight: 600; }
 .avis { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-bg-highlight); font-weight: 600; max-width: 70ch; }
 .etat { display: grid; gap: var(--space-2); }
@@ -76,8 +77,11 @@
 .coche small { color: var(--color-text-secondary); font-size: 1rem; }
 .criteres { display: grid; gap: var(--space-2); }
 .criteres .coche { align-items: start; padding: var(--space-1) 0; }
-.criteres .coche span { gap: 0 var(--space-2); line-height: 1.5; }
-.criteres small:last-child { flex-basis: 100%; }
+.criteres .coche { display: flex; }
+.criteres .coche span { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 0 var(--space-3); line-height: 1.5; }
+.criteres .part { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.criteres .part.long { grid-column: 1 / -1; text-align: left; white-space: normal; }
+.criteres small:last-child { grid-column: 1 / -1; }
 
 /* Vols : hauteur, caméra, et bornes de la recherche */
 .liste-vols { display: grid; }
