@@ -87,7 +87,7 @@ test('indicateurs : bases de calcul limitées aux fiches renseignées', () => {
   assert.equal(k.heures.v, '1 h 55');
   assert.equal(k.heures.detail, 'sur 2 vols renseignés');
   assert.equal(k.heures.tendance, undefined);
-  assert.equal(k.gain.detail, '1 sur 1 estimés');
+  assert.equal(k.gain.detail, '1 sur 1 estimé');
   // Sans aucune estimation du gain de temps : indicateur absent
   assert.ok(!computeStats(q, [list[2]]).kpis.some((x) => x.id === 'gain'));
 });

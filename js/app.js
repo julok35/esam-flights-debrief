@@ -6,7 +6,21 @@ import * as store from './store.js';
 import { toMarkdown, fileName } from './markdown.js';
 import { copyText, download, share } from './exporter.js';
 import { renderEntete, renderQuestion, renderRemarks, confirmButton, fillPosition } from './form.js';
-import { $, h, hm, dateTime, toast, choice } from './util.js';
+import {
+  $,
+  h,
+  ic,
+  hm,
+  dateTime,
+  toast,
+  choice,
+  THEMES,
+  lireTheme,
+  appliquerTheme,
+  garderTheme,
+  suivreBandeau,
+  lienEvitement
+} from './util.js';
 import { APP_VERSION } from './version.js';
 import { CHOIX_ROLE } from './config.js';
 import { filterFiches, years, ficheResume, ETATS } from './history.js';
@@ -25,30 +39,21 @@ var app = $('app');
 
 /* ---------- Thème ---------- */
 
-var THEME = 'esam-debrief-theme';
-var THEMES = ['auto', 'clair', 'sombre'];
 function applyTheme(t) {
-  var root = document.documentElement;
-  if (t === 'clair') root.setAttribute('data-theme', 'light');
-  else if (t === 'sombre') root.setAttribute('data-theme', 'dark');
-  else root.removeAttribute('data-theme');
+  appliquerTheme(t);
   var b = $('themeBtn');
-  b.textContent = 'Thème : ' + t;
+  b.setAttribute('data-theme-choix', t);
   b.setAttribute('aria-label', 'Thème ' + t + ', toucher pour changer');
+  b.title = 'Thème : ' + t;
 }
 function initTheme() {
-  var t = 'auto';
-  try {
-    t = localStorage.getItem(THEME) || 'auto';
-  } catch (e) {}
-  if (THEMES.indexOf(t) < 0) t = 'auto';
+  var t = lireTheme();
   applyTheme(t);
   $('themeBtn').addEventListener('click', function () {
     t = THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
-    try {
-      localStorage.setItem(THEME, t);
-    } catch (e) {}
+    garderTheme(t);
     applyTheme(t);
+    toast('Thème ' + t);
   });
 }
 
@@ -85,11 +90,17 @@ function setRole(id, r) {
 
 /* ---------- Enregistrement ---------- */
 
+var saveFailed = false;
 function showSaved(ok) {
   var s = $('saved');
   if (!s || !cur) return;
-  s.textContent = ok ? 'Enregistré à ' + hm(cur.maj) : "Échec de l'enregistrement : la saisie reste en mémoire";
+  s.textContent = ok
+    ? 'Enregistré à ' + hm(cur.maj)
+    : "Enregistrement impossible (stockage plein ou navigation privée). Garde l'appli ouverte et exporte la note.";
   s.classList.toggle('err', !ok);
+  // L'échec reste visible même après défilement : rappelé en bas d'écran
+  if (!ok && !saveFailed) toast("Enregistrement impossible : garde l'appli ouverte et exporte la note (onglet Note).");
+  saveFailed = !ok;
 }
 function flush() {
   clearTimeout(saveTimer);
@@ -209,6 +220,8 @@ function route() {
   });
 }
 
+var ecranAffiche = null; // adresse du dernier écran dessiné, null avant le premier
+
 // Chaque écran remet à zéro les fonctions de mise à jour (reg) avant de se dessiner : voir route()
 function screen(nodes, title) {
   app.textContent = '';
@@ -217,6 +230,11 @@ function screen(nodes, title) {
   });
   document.title = (title ? title + ' - ' : '') + 'Debrief drone ESAM';
   window.scrollTo(0, 0);
+  // Après un changement d'écran (ou si l'élément actif a disparu), la tabulation suivante entre dans le contenu.
+  // Pas au premier affichage de la page.
+  if (ecranAffiche !== null && (ecranAffiche !== location.hash || document.activeElement === document.body))
+    app.focus({ preventScroll: true });
+  ecranAffiche = location.hash;
 }
 
 function ficheTitle(f) {
@@ -253,20 +271,69 @@ function lireCartes() {
 var carteDe = (f) => cartesListe.find((c) => c.debrief_id === f.debrief_id);
 var lienCarte = (c) => 'carte.html#c=' + encodeURIComponent(c.carte_id);
 
+/** En-tête d'un écran : retour à l'accueil, puis ce que l'appelant ajoute sur la même ligne (état, rôle). */
+function retourAccueil() {
+  return h(
+    'button',
+    { type: 'button', class: 'btn ter retour', id: 'homeBtn', onclick: () => go('#/') },
+    ic('back'),
+    'Accueil'
+  );
+}
+function pageBar(titre) {
+  return h(
+    'div',
+    { class: 'fbar' },
+    h('div', { class: 'fbar-n' }, retourAccueil()),
+    h('h2', { class: 'page-t' }, titre)
+  );
+}
+
+/** Suppression d'un debrief : définitive, et transmise aux autres appareils une fois connecté. */
+function supprimerFiche(id, apres, libelle) {
+  return confirmButton(
+    libelle || 'Supprimer',
+    'Supprimer définitivement',
+    function () {
+      store.del(id).then(function () {
+        toast('Debrief supprimé');
+        scheduleSync(0);
+        reg = [];
+        apres();
+      });
+    },
+    null,
+    {
+      icone: libelle ? null : 'corbeille',
+      detail: () =>
+        cloud.configured() && cloud.signedIn()
+          ? 'Ce debrief sera supprimé sur tous les appareils.'
+          : 'Ce debrief sera supprimé de cet appareil.'
+    }
+  );
+}
+
 function ficheCard(f) {
   var id = f.debrief_id;
   var carte = carteDe(f);
-  var del = confirmButton('Supprimer', 'Confirmer la suppression', function () {
-    store.del(id).then(function () {
-      toast('Fiche supprimée');
-      scheduleSync(0);
-      reg = [];
-      home();
-    });
-  });
+  var del = supprimerFiche(id, () => home().then(focusApresSuppression));
   var resume = ficheResume(q, f);
   // Debrief non terminé : ce qu'il reste à renseigner avant de le clore
   var reste = f.statut === 'termine' ? null : M.resteAFaire(q, f);
+  // Numéro manquant : dit une seule fois, par le reste à faire tant que le debrief n'est pas clos
+  var meta = (f.answers.patrouille ? [f.answers.patrouille] : reste ? [] : ["Sans numéro Pat'rouille"])
+    .concat(resume ? resume.split(' ; ') : [])
+    .concat('modifié le ' + dateTime(f.maj));
+  var voir = h(
+    'a',
+    { class: 'btn sec', href: '#/f/' + encodeURIComponent(id) + '/voir', 'data-act': 'voir' },
+    'Consulter'
+  );
+  var ouvrir = h(
+    'button',
+    { type: 'button', class: 'btn sec', 'data-act': 'ouvrir', onclick: () => go(ficheLink(f)) },
+    reste ? 'Compléter' : 'Modifier'
+  );
   return h(
     'li',
     { class: 'card', 'data-id': id },
@@ -276,14 +343,7 @@ function ficheCard(f) {
       h('strong', { class: 'card-t' }, ficheTitle(f)),
       h('span', { class: 'badge s-' + f.statut }, M.statutLabel(q, f.statut))
     ),
-    h(
-      'p',
-      { class: 'card-m' },
-      "Pat'rouille : " + (f.answers.patrouille || 'non renseigné'),
-      resume ? [h('br'), resume] : null,
-      h('br'),
-      'Modifiée le ' + dateTime(f.maj)
-    ),
+    h('p', { class: 'card-m' }, meta.join(' · ')),
     reste
       ? h(
           'p',
@@ -293,17 +353,24 @@ function ficheCard(f) {
       : null,
     h(
       'div',
-      { class: 'row' },
-      h('a', { class: 'btn sec', href: '#/f/' + encodeURIComponent(id) + '/voir', 'data-act': 'voir' }, 'Consulter'),
+      { class: 'card-a' },
+      // Ordre fixe : la saisie à gauche, la lecture à droite
       h(
-        'button',
-        { type: 'button', class: 'btn', 'data-act': 'ouvrir', onclick: () => go(ficheLink(f)) },
-        reste ? 'Compléter' : 'Ouvrir'
+        'div',
+        { class: 'grp' },
+        [ouvrir, voir],
+        carte ? h('a', { class: 'btn sec', href: lienCarte(carte), 'data-act': 'carte' }, 'Carte') : null
       ),
-      carte ? h('a', { class: 'btn sec', href: lienCarte(carte), 'data-act': 'carte' }, 'Carte') : null,
       del
     )
   );
+}
+
+/** Après une suppression depuis l'accueil : le focus revient sur le titre de la liste, ou sur le contenu si elle est
+ * vide. */
+function focusApresSuppression() {
+  var titre = $('histTitre');
+  (titre && !titre.hidden ? titre : app).focus({ preventScroll: true });
 }
 
 function home() {
@@ -315,14 +382,23 @@ function home() {
     var fl = loadFiltres();
     var listBox = h('div', { class: 'hist', id: 'histList' });
     var count = h('p', { class: 'hint', id: 'ficheCount', role: 'status', 'aria-live': 'polite' });
+    var titre = h('h2', { class: 'sec-t', id: 'histTitre', tabindex: '-1' }, 'Debriefs');
     var filters = h('div', { class: 'filters', id: 'filters' });
 
     function drawList() {
       var shown = filterFiches(q, all, fl);
       listBox.textContent = '';
+      titre.hidden = count.hidden = !all.length;
       if (!all.length) {
         count.textContent = '';
-        listBox.appendChild(h('p', { class: 'hint' }, 'Aucune fiche pour le moment.'));
+        listBox.appendChild(
+          h(
+            'div',
+            { class: 'vide', id: 'vide' },
+            h('strong', null, 'Aucun debrief'),
+            h('p', null, 'Juste après le vol : 6 questions à toucher, 2 minutes. Le reste se complète au calme.')
+          )
+        );
         return;
       }
       count.textContent =
@@ -331,6 +407,13 @@ function home() {
           : shown.length + ' sur ' + all.length + ' debriefs';
       if (!shown.length) {
         listBox.appendChild(h('p', { class: 'hint', id: 'noMatch' }, 'Aucun debrief ne correspond à ces critères.'));
+        listBox.appendChild(
+          h(
+            'button',
+            { type: 'button', class: 'btn sec', id: 'clearFilters', onclick: effacerFiltres },
+            'Effacer les filtres'
+          )
+        );
         return;
       }
       listBox.appendChild(h('ul', { class: 'list', id: 'ficheList' }, shown.map(ficheCard)));
@@ -339,6 +422,13 @@ function home() {
       fl[k] = v;
       saveFiltres(fl);
       drawList();
+    }
+    function effacerFiltres() {
+      Object.assign(fl, { texte: '', etat: 'tous', annee: '' });
+      saveFiltres(fl);
+      drawFilters();
+      drawList();
+      titre.focus({ preventScroll: true });
     }
     function drawFilters() {
       filters.textContent = '';
@@ -357,7 +447,7 @@ function home() {
       filters.appendChild(
         h(
           'details',
-          { class: 'block fold', id: 'filterBox', open: fl.texte || fl.etat !== 'tous' || fl.annee ? true : null },
+          { class: 'fold', id: 'filterBox', open: fl.texte || fl.etat !== 'tous' || fl.annee ? true : null },
           h('summary', null, 'Rechercher et filtrer'),
           h(
             'div',
@@ -409,18 +499,32 @@ function home() {
     };
     screen(
       [
-        h('button', { type: 'button', class: 'btn big wide', id: 'newBtn', onclick: newFiche }, '+ Nouvelle fiche'),
         h(
-          'div',
-          { class: 'row2' },
-          h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Tableau de bord'),
-          h('a', { class: 'btn sec', href: '#/compte', id: 'accountBtn' }, 'Synchronisation')
+          'button',
+          { type: 'button', class: 'btn big wide', id: 'newBtn', onclick: newFiche },
+          ic('plus'),
+          'Nouveau debrief'
         ),
-        h('a', { class: 'btn sec wide', href: 'carte.html', id: 'carteBtn' }, 'Cartes de couverture'),
-        syncLine(),
-        h('h2', { class: 'sec-t' }, 'Debriefs'),
-        filters,
+        h(
+          'nav',
+          { class: 'nav2', 'aria-label': 'Autres écrans' },
+          h('a', { class: 'btn sec', href: '#/stats', id: 'statsBtn' }, 'Tableau de bord'),
+          h('a', { class: 'btn sec', href: 'carte.html', id: 'carteBtn' }, 'Cartes')
+        ),
+        h(
+          'p',
+          { class: 'sync' },
+          syncLine(),
+          ' ',
+          h(
+            'a',
+            { href: '#/compte', id: 'accountBtn' },
+            cloud.configured() && cloud.signedIn() ? 'Synchronisation' : 'Se connecter'
+          )
+        ),
+        titre,
         count,
+        filters,
         listBox,
         importBox()
       ],
@@ -483,7 +587,7 @@ function importMany(files, msg) {
       if (bilan.maj) parts.push(bilan.maj + ' mise' + (bilan.maj > 1 ? 's' : '') + ' à jour');
       if (bilan.ignoree)
         parts.push(
-          bilan.ignoree + ' déjà à jour sur ce téléphone (non modifiée' + (bilan.ignoree > 1 ? 's' : '') + ')'
+          bilan.ignoree + ' déjà à jour sur cet appareil (non modifiée' + (bilan.ignoree > 1 ? 's' : '') + ')'
         );
       msg.textContent = 'Import terminé : ' + (parts.join(', ') || 'aucune fiche') + '.';
       if (bilan.partiel)
@@ -522,38 +626,48 @@ function importBox() {
     id: 'importText',
     rows: 4,
     spellcheck: 'false',
-    placeholder: 'Colle ici le texte de la note'
+    'aria-describedby': 'importMsg'
   });
   var file = h('input', {
     type: 'file',
     id: 'importFile',
     accept: '.md,text/markdown,text/plain',
     multiple: true,
-    class: 'offscreen'
+    class: 'offscreen',
+    tabindex: '-1'
   });
-  var dir = h('input', { type: 'file', id: 'importDir', class: 'offscreen' });
+  var dir = h('input', { type: 'file', id: 'importDir', class: 'offscreen', tabindex: '-1' });
   var dirOk = 'webkitdirectory' in dir;
   if (dirOk) dir.webkitdirectory = true;
   var msg = h('div', { class: 'msg', id: 'importMsg', role: 'status', 'aria-live': 'polite' });
-  function run(text) {
+  function refuser(texte) {
+    msg.textContent = texte;
+    msg.className = 'msg err';
+  }
+  /** nom : fichier d'origine, absent pour un texte collé. */
+  function run(text, nom) {
     msg.textContent = '';
+    if (!text.trim() && !nom) return refuser("Colle d'abord le texte de la note.");
     var r = readNote(q, text);
-    if (r.erreur) {
-      msg.textContent = "Aucun debrief lisible dans cette note : vérifie qu'elle a été exportée par l'appli.";
-      msg.className = 'msg err';
-      return;
-    }
+    if (r.erreur)
+      return refuser(
+        nom
+          ? nom + " : ce n'est pas une note de debrief (.md exportée par l'appli)."
+          : "Aucun debrief lisible dans cette note : vérifie qu'elle a été exportée par l'appli."
+      );
+    // Seule une note lisible est recopiée dans le champ
+    if (nom) ta.value = text;
     var st = r.fiche;
     store.get(st.debrief_id).then(function (existing) {
       if (!existing) return save(st, r);
       msg.className = 'msg';
       msg.appendChild(
-        h('p', null, 'Cette fiche existe déjà sur ce téléphone (modifiée le ' + dateTime(existing.maj) + ').')
+        h('p', null, 'Cette fiche existe déjà sur cet appareil (modifiée le ' + dateTime(existing.maj) + ').')
       );
       msg.appendChild(
         h(
           'div',
-          { class: 'row' },
+          { class: 'row2' },
           h('button', { type: 'button', class: 'btn', id: 'importReplace', onclick: () => save(st, r) }, 'Remplacer'),
           h(
             'button',
@@ -562,7 +676,7 @@ function importBox() {
               class: 'btn sec',
               id: 'importIgnore',
               onclick: function () {
-                msg.textContent = 'Import ignoré : la fiche du téléphone est conservée.';
+                msg.textContent = 'Import ignoré : la fiche de cet appareil est conservée.';
               }
             },
             'Ignorer'
@@ -589,8 +703,7 @@ function importBox() {
     if (!fs.length) return;
     if (fs.length > 1) return importMany(fs, msg);
     fs[0].text().then(function (t) {
-      ta.value = t;
-      run(t);
+      run(t, fs[0].name);
     });
   });
   dir.addEventListener('change', function () {
@@ -605,7 +718,7 @@ function importBox() {
   });
   return h(
     'details',
-    { class: 'block fold', id: 'importBox' },
+    { class: 'fold', id: 'importBox' },
     h('summary', null, 'Importer des notes Obsidian'),
     h(
       'div',
@@ -613,22 +726,32 @@ function importBox() {
       h(
         'p',
         { class: 'hint' },
-        "Pour reprendre ici des debriefs exportés par l'appli : une note collée, un ou plusieurs fichiers .md, ou tout un dossier du coffre Obsidian. Pour plusieurs notes, la version la plus récente de chaque fiche est gardée."
+        "Notes exportées par l'appli. Pour plusieurs notes, la version la plus récente de chaque fiche est gardée."
       ),
-      h('label', { class: 'f-l', for: 'importText' }, 'Texte de la note'),
-      ta,
       h(
         'div',
-        { class: 'row' },
+        { class: 'grp long' },
         h(
           'button',
-          { type: 'button', class: 'btn', id: 'importBtn', onclick: () => run(ta.value) },
-          'Importer le texte'
+          { type: 'button', class: 'btn sec', id: 'importFiles', onclick: () => file.click() },
+          'Choisir des fichiers'
         ),
-        h('label', { class: 'btn sec', for: 'importFile' }, 'Ouvrir des fichiers .md'),
-        dirOk ? h('label', { class: 'btn sec', for: 'importDir' }, 'Ouvrir un dossier') : null,
-        file,
-        dir
+        dirOk
+          ? h(
+              'button',
+              { type: 'button', class: 'btn sec', id: 'importFolder', onclick: () => dir.click() },
+              'Choisir un dossier'
+            )
+          : null
+      ),
+      file,
+      dir,
+      h('label', { class: 'f-l', for: 'importText' }, 'Ou colle le texte de la note'),
+      ta,
+      h(
+        'button',
+        { type: 'button', class: 'btn sec wide', id: 'importBtn', onclick: () => run(ta.value) },
+        'Importer le texte'
       ),
       msg
     )
@@ -639,29 +762,40 @@ function importBox() {
 
 function viewScreen() {
   var id = encodeURIComponent(cur.debrief_id);
+  var fid = cur.debrief_id;
+  var termine = cur.statut === 'termine';
+  var carte = carteBox(cur);
   screen(
     [
       h(
         'div',
         { class: 'fbar' },
-        h('button', { type: 'button', class: 'btn sec small', id: 'homeBtn', onclick: () => go('#/') }, 'Accueil'),
+        h('div', { class: 'fbar-n' }, retourAccueil()),
         h(
           'div',
           { class: 'fbar-t' },
           h('strong', null, ficheTitle(cur)),
-          h('span', { class: 'saved' }, M.statutLabel(q, cur.statut) + ', modifiée le ' + dateTime(cur.maj))
-        ),
-        h('span')
+          h('span', { class: 'fbar-m' }, M.statutLabel(q, cur.statut) + ' · modifié le ' + dateTime(cur.maj))
+        )
       ),
+      resteBox(false),
       h(
         'div',
-        { class: 'row2' },
-        h('a', { class: 'btn', href: '#/f/' + id + '/role', id: 'editBtn' }, 'Compléter'),
-        h('a', { class: 'btn sec', href: '#/f/' + id + '/export', id: 'noteBtn' }, 'Note Obsidian')
+        { class: 'grp', id: 'viewActions' },
+        h(
+          'a',
+          { class: 'btn' + (termine ? ' sec' : ''), href: '#/f/' + id + '/role', id: 'editBtn' },
+          termine ? 'Modifier' : 'Compléter'
+        ),
+        h('a', { class: 'btn sec', href: '#/f/' + id + '/export', id: 'noteBtn' }, 'Note Obsidian'),
+        carte
       ),
-      carteBox(cur),
-      resteBox(false),
-      h('article', { class: 'block v-note', id: 'viewNote' }, noteNodes(toMarkdown(q, cur)))
+      h('article', { class: 'v-note', id: 'viewNote' }, noteNodes(toMarkdown(q, cur))),
+      h(
+        'div',
+        { class: 'sect' },
+        supprimerFiche(fid, () => go('#/'), 'Supprimer ce debrief')
+      )
     ],
     'Consultation'
   );
@@ -669,7 +803,7 @@ function viewScreen() {
 
 /** Carte de couverture du debrief consulté : l'ouvrir, relier celle du même jour, ou en ajouter une. */
 function carteBox(f) {
-  var box = h('div', { class: 'row', id: 'carteFiche' });
+  var box = h('div', { class: 'grp-i', id: 'carteFiche' });
   lireCartes().then(function (l) {
     var c = carteDe(f);
     var jour = String(f.answers.date || f.cree || '').slice(0, 10);
@@ -708,7 +842,7 @@ function carteBox(f) {
         h(
           'a',
           { class: 'btn sec wide', href: 'carte.html#debrief=' + encodeURIComponent(f.debrief_id), id: 'ajouterCarte' },
-          'Ajouter la carte des vols'
+          'Ajouter la carte'
         )
       );
   });
@@ -726,20 +860,25 @@ function ficheBar() {
   return h(
     'div',
     { class: 'fbar' },
-    h('button', { type: 'button', class: 'btn sec small', id: 'homeBtn', onclick: () => go('#/') }, 'Accueil'),
-    h('div', { class: 'fbar-t' }, title, saved),
-    choixRole()
-      ? h(
-          'button',
-          {
-            type: 'button',
-            class: 'role-pill',
-            id: 'roleBtn',
-            onclick: () => go('#/f/' + encodeURIComponent(cur.debrief_id) + '/role')
-          },
-          'Rôle : ' + roleLabel(ctx.role())
-        )
-      : h('span')
+    h(
+      'div',
+      { class: 'fbar-n' },
+      retourAccueil(),
+      saved,
+      choixRole()
+        ? h(
+            'button',
+            {
+              type: 'button',
+              class: 'role-pill',
+              id: 'roleBtn',
+              onclick: () => go('#/f/' + encodeURIComponent(cur.debrief_id) + '/role')
+            },
+            'Rôle : ' + roleLabel(ctx.role())
+          )
+        : null
+    ),
+    h('div', { class: 'fbar-t' }, title)
   );
 }
 function roleLabel(v) {
@@ -788,15 +927,30 @@ function tabs(active) {
     nav.appendChild(
       h('a', { href: base + '/export', class: 'tab note', 'aria-current': active === 'export' ? 'page' : null }, 'Note')
     );
+    montrerOnglet(nav);
   });
   return nav;
+}
+
+/** Fait défiler la rangée d'onglets, et elle seule, pour que l'onglet courant soit visible en entier. */
+function montrerOnglet(nav) {
+  requestAnimationFrame(function () {
+    var a = nav.querySelector('[aria-current="page"]');
+    if (!a || !nav.isConnected) return;
+    var marge = 48;
+    // La rangée est collante, donc positionnée : offsetLeft est déjà mesuré depuis elle
+    var g = a.offsetLeft;
+    if (g - marge < nav.scrollLeft) nav.scrollLeft = Math.max(0, g - marge);
+    else if (g + a.offsetWidth + marge > nav.scrollLeft + nav.clientWidth)
+      nav.scrollLeft = g + a.offsetWidth + marge - nav.clientWidth;
+  });
 }
 
 function roNotice() {
   var p = h(
     'p',
     { class: 'ro-note', id: 'roNote' },
-    'Lecture seule : les réponses du pilote ne sont pas modifiables avec ton rôle. Tu peux ajouter des remarques à la fin de chaque phase.'
+    'Lecture seule avec ton rôle. Tu peux ajouter des remarques en fin de phase.'
   );
   reg.push(function () {
     p.hidden = !ctx.readOnly();
@@ -812,8 +966,8 @@ function roleScreen() {
   screen(
     h(
       'section',
-      { class: 'block role-pick' },
-      h('h2', { class: 'sec-t' }, ficheTitle(cur)),
+      { class: 'role-pick' },
+      h('h2', { class: 'page-t' }, ficheTitle(cur)),
       h('p', { class: 'f-l', id: 'roleQ' }, 'Quel est ton rôle sur cette fiche ?'),
       h(
         'div',
@@ -840,7 +994,7 @@ function roleScreen() {
         { class: 'hint' },
         'Seul le pilote modifie les réponses. Les autres rôles ajoutent des remarques à la fin de chaque phase.'
       ),
-      h('button', { type: 'button', class: 'btn sec', onclick: () => go('#/') }, "Retour à l'accueil")
+      h('button', { type: 'button', class: 'btn sec wide', onclick: () => go('#/') }, 'Accueil')
     ),
     'Rôle'
   );
@@ -966,7 +1120,7 @@ function resteBox(avecClore) {
   var r = M.resteAFaire(q, cur);
   var termine = cur.statut === 'termine';
   if (termine && !r.total) return null;
-  var box = h('section', { class: 'block reste', id: 'resteBox', 'data-reste': String(r.total) });
+  var box = h('section', { class: 'reste', id: 'resteBox', 'data-reste': String(r.total) });
   box.appendChild(
     h(
       'h3',
@@ -974,78 +1128,88 @@ function resteBox(avecClore) {
       termine ? 'Debrief clos, réponses manquantes' : r.total ? 'Reste à faire avant de clore' : 'Prêt à clore'
     )
   );
-  if (!r.total) box.appendChild(h('p', { class: 'msg ok' }, 'Tout est renseigné.'));
-  else {
-    box.appendChild(
-      h(
-        'p',
-        { class: 'hint' },
-        M.resteResume(r) +
-          ". Touche une ligne pour y aller. Rien n'est obligatoire : le debrief peut être clos en l'état."
-      )
-    );
-    var ligne = function (phaseId, qid, tag, titre, detail) {
-      return h(
-        'li',
-        null,
-        h(
-          'button',
-          { type: 'button', class: 'reste-q', 'data-reste-q': qid, onclick: () => goQuestion(phaseId, qid) },
-          h('span', { class: 'reste-t' }, tag ? h('span', { class: 'q-id' }, tag) : null, tag ? ' ' : null, titre),
-          h('span', { class: 'reste-d' }, detail)
-        )
-      );
-    };
-    if (r.entete.length)
-      box.appendChild(
-        h(
-          'ul',
-          { class: 'reste-l', 'data-reste-phase': 'entete' },
-          ligne(
-            'chaud',
-            'entete',
-            null,
-            'Fiche',
-            'À renseigner : ' +
-              r.entete
-                .map(function (f) {
-                  return f.l;
-                })
-                .join(', ')
-          )
-        )
-      );
-    r.phases.forEach(function (p) {
-      box.appendChild(h('h4', { class: 'st-qt' }, p.l + ' (' + p.questions.length + ')'));
-      box.appendChild(
-        h(
-          'ul',
-          { class: 'reste-l', 'data-reste-phase': p.id },
-          p.questions.map(function (x) {
-            return ligne(
-              p.id,
-              x.id,
-              x.id,
-              x.titre,
-              x.entamee ? 'À compléter : ' + x.manques.join(' ; ') : 'Sans réponse'
-            );
-          })
-        )
-      );
-    });
-  }
+  box.appendChild(
+    r.total
+      ? // Sur l'écran de la note, le détail par phase est porté par les volets juste dessous
+        h('p', { class: 'reste-r' }, M.resteResume(r, avecClore) + '.')
+      : h('p', { class: 'msg ok' }, 'Tout est renseigné.')
+  );
+  // Clore d'abord (rien n'est obligatoire), le détail question par question ensuite
   if (avecClore && !termine && !ctx.readOnly()) {
     var btn;
     if (r.total) {
       btn = confirmButton(
         'Clore quand même',
         'Confirmer : clore avec ' + r.total + (r.total > 1 ? ' réponses manquantes' : ' réponse manquante'),
-        clore
+        clore,
+        null,
+        { classe: 'btn sec wide' }
       );
       btn._ask.id = 'closeBtn';
     } else btn = h('button', { type: 'button', class: 'btn wide', id: 'closeBtn', onclick: clore }, 'Clore le debrief');
-    box.appendChild(h('div', { class: 'actions' }, btn));
+    box.appendChild(btn);
   }
+  if (!avecClore || !r.total) return box;
+  var ligne = function (phaseId, qid, tag, titre, detail) {
+    return h(
+      'li',
+      null,
+      h(
+        'button',
+        { type: 'button', class: 'reste-q', 'data-reste-q': qid, onclick: () => goQuestion(phaseId, qid) },
+        h('span', { class: 'reste-t' }, tag ? h('span', { class: 'q-id' }, tag) : null, tag ? ' ' : null, titre),
+        h('span', { class: 'reste-d' }, detail)
+      )
+    );
+  };
+  // Un volet par phase, le premier ouvert : la liste entière ne repousse plus la note
+  var volet = function (id, titre, lignes, ouvert) {
+    return h(
+      'details',
+      { class: 'fold', open: ouvert ? true : null },
+      h('summary', null, titre),
+      h('ul', { class: 'reste-l', 'data-reste-phase': id }, lignes)
+    );
+  };
+  var volets = [];
+  if (r.entete.length)
+    box.appendChild(
+      h(
+        'ul',
+        { class: 'reste-l', 'data-reste-phase': 'entete' },
+        ligne(
+          'chaud',
+          'entete',
+          null,
+          'Fiche',
+          'À renseigner : ' +
+            r.entete
+              .map(function (f) {
+                return f.l;
+              })
+              .join(', ')
+        )
+      )
+    );
+  r.phases.forEach(function (p, i) {
+    volets.push(
+      volet(
+        p.id,
+        p.l + ' (' + p.questions.length + ')',
+        p.questions.map(function (x) {
+          return ligne(
+            p.id,
+            x.id,
+            x.id,
+            x.titre,
+            x.entamee ? 'À compléter : ' + x.manques.join(' ; ') : 'Sans réponse'
+          );
+        }),
+        i === 0
+      )
+    );
+  });
+  box.appendChild(h('div', { class: 'volets' }, volets));
   return box;
 }
 
@@ -1054,10 +1218,13 @@ function resteBox(avecClore) {
 function exportScreen() {
   var name = fileName(cur);
   var text = toMarkdown(q, cur);
+  // Le partage (vers Obsidian) est l'export habituel sur téléphone ; ailleurs, le téléchargement
+  var partage = typeof navigator.share === 'function';
   var msg = h('p', { class: 'msg', id: 'exportMsg', role: 'status', 'aria-live': 'polite' });
   var pre = h('textarea', { id: 'exportText', readonly: true, rows: 12, spellcheck: 'false', 'aria-label': 'Note' });
   pre.value = text;
   function manual() {
+    $('apercu').open = true;
     pre.focus();
     pre.select();
     say('Copie automatique impossible : le texte est sélectionné, copie-le à la main.', true);
@@ -1066,67 +1233,72 @@ function exportScreen() {
     msg.textContent = t;
     msg.className = 'msg' + (err ? ' err' : ' ok');
   }
+  var boutons = {
+    copier: h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn sec',
+        id: 'copyBtn',
+        onclick: function () {
+          copyText(text).then(function (r) {
+            if (r === 'ok') say('Copié dans le presse-papiers.');
+            else manual();
+          });
+        }
+      },
+      'Copier'
+    ),
+    telecharger: h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn' + (partage ? ' sec' : ' wide'),
+        id: 'dlBtn',
+        onclick: function () {
+          download(text, name).then(function (r) {
+            if (r === 'ok') say('Fichier ' + name + ' téléchargé.');
+            else manual();
+          });
+        }
+      },
+      'Télécharger'
+    ),
+    partager: h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn' + (partage ? ' wide' : ' sec'),
+        id: 'shareBtn',
+        onclick: function () {
+          share(text, name).then(function (r) {
+            if (r === 'ok') say('Note partagée.');
+            else if (r === 'annule') say('Partage annulé.');
+            else if (r === 'telecharge') say('Partage indisponible : fichier téléchargé à la place.');
+            else manual();
+          });
+        }
+      },
+      'Partager'
+    )
+  };
   screen(
     [
       ficheBar(),
       tabs('export'),
       resteBox(true),
-      h('h2', { class: 'phase-t' }, 'Note Obsidian'),
+      h('h2', { class: 'phase-t sect' }, 'Note Obsidian'),
       h('p', { class: 'file' }, name),
-      h(
-        'div',
-        { class: 'grid3' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn',
-            id: 'copyBtn',
-            onclick: function () {
-              copyText(text).then(function (r) {
-                if (r === 'ok') say('Copié dans le presse-papiers.');
-                else manual();
-              });
-            }
-          },
-          'Copier'
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn',
-            id: 'dlBtn',
-            onclick: function () {
-              download(text, name).then(function (r) {
-                if (r === 'ok') say('Fichier ' + name + ' téléchargé.');
-                else manual();
-              });
-            }
-          },
-          'Télécharger'
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn',
-            id: 'shareBtn',
-            onclick: function () {
-              share(text, name).then(function (r) {
-                if (r === 'ok') say('Note partagée.');
-                else if (r === 'annule') say('Partage annulé.');
-                else if (r === 'telecharge') say('Partage indisponible : fichier téléchargé à la place.');
-                else manual();
-              });
-            }
-          },
-          'Partager'
-        )
-      ),
+      // Un seul bouton principal, sur toute la largeur ; les deux autres côte à côte dessous
+      partage ? boutons.partager : boutons.telecharger,
+      h('div', { class: 'row2' }, partage ? boutons.telecharger : boutons.partager, boutons.copier),
       msg,
-      h('label', { class: 'f-l', for: 'exportText' }, 'Aperçu'),
-      pre
+      h(
+        'details',
+        { class: 'fold', id: 'apercu' },
+        h('summary', null, 'Texte de la note'),
+        h('div', { class: 'fold-b' }, pre)
+      )
     ],
     'Note'
   );
@@ -1140,8 +1312,7 @@ var syncState = { busy: false, err: '' };
 var syncViews = []; // éléments qui affichent l'état de la synchronisation
 
 function syncText() {
-  if (!cloud.configured() || !cloud.signedIn())
-    return 'Synchronisation entre appareils : non activée. Les fiches restent sur ce téléphone.';
+  if (!cloud.configured() || !cloud.signedIn()) return 'Sur cet appareil seulement.';
   if (syncState.busy) return 'Synchronisation en cours...';
   if (syncState.err) return syncState.err;
   if (navigator.onLine === false) return 'Hors ligne : synchronisation au retour du réseau.';
@@ -1160,7 +1331,7 @@ function drawSync() {
   });
 }
 function syncLine() {
-  var p = h('p', { class: 'sync', id: 'syncState', role: 'status', 'aria-live': 'polite' });
+  var p = h('span', { class: 'sync-e', id: 'syncState', role: 'status', 'aria-live': 'polite' });
   syncViews.push(p);
   p.textContent = syncText();
   p.classList.toggle('err', !!syncState.err);
@@ -1263,7 +1434,7 @@ function statsScreen() {
     function draw() {
       var list = periode === '12m' ? recents : filterFiches(q, all, { annee: periode });
       body.textContent = '';
-      tableau(q, list).forEach(function (n) {
+      tableau(q, list, all.length).forEach(function (n) {
         body.appendChild(n);
       });
     }
@@ -1286,20 +1457,8 @@ function statsScreen() {
     draw();
     screen(
       [
-        h(
-          'div',
-          { class: 'fbar' },
-          h('button', { type: 'button', class: 'btn sec small', id: 'homeBtn', onclick: () => go('#/') }, 'Accueil'),
-          h('div', { class: 'fbar-t' }, h('strong', null, 'Tableau de bord')),
-          h('span')
-        ),
-        h(
-          'p',
-          { class: 'hint' },
-          cloud.signedIn()
-            ? 'Calculé sur les debriefs de ce téléphone, synchronisés avec ceux des autres membres.'
-            : 'Calculé sur les debriefs de ce téléphone. Importe tes notes Obsidian ou active la synchronisation pour tout y retrouver.'
-        ),
+        pageBar('Tableau de bord'),
+        cloud.signedIn() || !all.length ? null : h('p', { class: 'hint' }, 'Debriefs de cet appareil seulement.'),
         filtre,
         body
       ],
@@ -1333,17 +1492,11 @@ function accountScreen() {
     msg.className = 'msg' + (kind ? ' ' + kind : '');
   }
   var parts = [
-    h(
-      'div',
-      { class: 'fbar' },
-      h('button', { type: 'button', class: 'btn sec small', id: 'homeBtn', onclick: () => go('#/') }, 'Accueil'),
-      h('div', { class: 'fbar-t' }, h('strong', null, 'Synchronisation')),
-      h('span')
-    ),
+    pageBar('Synchronisation'),
     h(
       'p',
       { class: 'hint' },
-      "Retrouve tes debriefs sur tous tes appareils. Les fiches restent d'abord sur ce téléphone et la saisie fonctionne sans réseau ; dès que le réseau revient, elles sont recopiées dans la base en ligne de l'ESAM (Supabase, hébergée en Europe). Tous les membres voient toutes les fiches."
+      "Tes debriefs sur tous tes appareils, partagés avec les membres de l'ESAM. La saisie reste possible sans réseau."
     )
   ];
 
@@ -1368,15 +1521,15 @@ function accountScreen() {
     });
     return h(
       'details',
-      { class: 'block fold', id: 'cloudConfig', open: open ? true : null },
-      h('summary', null, 'Projet Supabase'),
+      { class: 'fold', id: 'cloudConfig', open: open ? true : null },
+      h('summary', null, 'Réglages avancés'),
       h(
         'div',
         { class: 'fold-b' },
         h(
           'p',
           { class: 'hint' },
-          'Adresse du projet et clé publique (Project Settings, API Keys). Elles ne sont pas secrètes : seuls les membres connectés accèdent aux fiches.'
+          'Projet Supabase : adresse et clé publique (Project Settings, API Keys). Elles ne sont pas secrètes.'
         ),
         h('label', { class: 'f-l', for: 'cloudUrl' }, 'Adresse du projet'),
         url,
@@ -1386,7 +1539,7 @@ function accountScreen() {
           'button',
           {
             type: 'button',
-            class: 'btn',
+            class: 'btn sec wide',
             id: 'cloudSave',
             onclick: function () {
               var u = url.value.trim().replace(/\/+$/, '');
@@ -1433,7 +1586,7 @@ function accountScreen() {
         'button',
         {
           type: 'button',
-          class: 'btn',
+          class: 'btn sec wide',
           id: 'verifyCode',
           onclick: function () {
             if (!/^\d{6,10}$/.test(code.value.replace(/\s+/g, '')))
@@ -1457,44 +1610,51 @@ function accountScreen() {
     parts.push(
       h(
         'section',
-        { class: 'block form', id: 'loginBox' },
-        h('h3', { class: 'st-h' }, 'Connexion'),
+        { class: 'form', id: 'loginBox' },
+        h('label', { class: 'f-l', for: 'cloudEmail' }, 'Adresse e-mail'),
+        email,
         h(
           'p',
           { class: 'hint' },
-          "Sans mot de passe : un e-mail de connexion est envoyé à ton adresse. Ouvre son lien sur cet appareil, dans le navigateur où tu utilises l'appli (Chrome pour l'appli installée sur Android). Un lien ne sert qu'une fois."
+          "Sans mot de passe : tu reçois un lien, à ouvrir sur cet appareil dans le navigateur de l'appli. Il ne sert qu'une fois."
         ),
-        h('label', { class: 'f-l', for: 'cloudEmail' }, 'Adresse e-mail'),
-        email,
         h(
           'button',
           {
             type: 'button',
-            class: 'btn',
+            class: 'btn wide',
             id: 'sendCode',
-            onclick: function () {
+            onclick: function (ev) {
               var e = email.value.trim().toLowerCase();
-              if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return say('Adresse e-mail invalide.', 'err');
+              if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))
+                return say("Adresse e-mail invalide : vérifie qu'elle contient un @ et un domaine.", 'err');
               try {
                 localStorage.setItem(EMAIL, e);
               } catch (x) {}
-              say('Envoi du code...');
+              var b = ev.currentTarget;
+              var fin = function () {
+                b.disabled = false;
+                b.textContent = 'Recevoir le lien';
+              };
+              b.disabled = true;
+              b.textContent = 'Envoi...';
+              say('');
               cloud.sendCode(e).then(
                 function () {
-                  say(
-                    'E-mail envoyé à ' + e + ' : ouvre son lien sur cet appareil (regarde aussi les indésirables).',
-                    'ok'
-                  );
+                  fin();
+                  say('Lien envoyé à ' + e + ' : ouvre-le sur cet appareil (regarde aussi les indésirables).', 'ok');
                   step2.hidden = false;
                 },
                 function (x) {
+                  fin();
                   say(x.message, 'err');
                 }
               );
             }
           },
-          'Recevoir un e-mail de connexion'
+          'Recevoir le lien'
         ),
+        msg,
         step2
       )
     );
@@ -1506,18 +1666,18 @@ function accountScreen() {
     parts.push(
       h(
         'section',
-        { class: 'block form', id: 'syncBox' },
+        { class: 'form', id: 'syncBox' },
         who,
         member,
-        syncLine(),
+        h('p', { class: 'sync' }, syncLine()),
         h(
           'div',
-          { class: 'row' },
+          { class: 'form' },
           h(
             'button',
             {
               type: 'button',
-              class: 'btn',
+              class: 'btn wide',
               id: 'syncNow',
               onclick: function () {
                 runSync().then(function (r) {
@@ -1541,13 +1701,20 @@ function accountScreen() {
             },
             'Synchroniser maintenant'
           ),
-          confirmButton('Se déconnecter', 'Confirmer la déconnexion', function () {
-            cloud.signOut().then(function () {
-              syncState = { busy: false, err: '' };
-              toast('Déconnecté : les fiches restent sur ce téléphone.');
-              accountScreen();
-            });
-          })
+          msg,
+          confirmButton(
+            'Se déconnecter',
+            'Se déconnecter',
+            function () {
+              cloud.signOut().then(function () {
+                syncState = { busy: false, err: '' };
+                toast('Déconnecté : les fiches restent sur cet appareil.');
+                accountScreen();
+              });
+            },
+            null,
+            { detail: 'Les fiches restent sur cet appareil.' }
+          )
         )
       )
     );
@@ -1562,7 +1729,7 @@ function accountScreen() {
         function (ok) {
           member.textContent = ok
             ? 'Membre ESAM : accès à toutes les fiches.'
-            : "Ton adresse n'est pas encore dans la liste des membres : les fiches ne peuvent pas être synchronisées. Ajoute-la dans la table membres (docs/SUPABASE.md).";
+            : "Ton adresse n'est pas dans la liste des membres : rien n'est synchronisé. Demande au responsable de l'ajouter.";
           member.className = ok ? 'hint' : 'msg err';
         },
         function (e) {
@@ -1570,7 +1737,7 @@ function accountScreen() {
         }
       );
   }
-  parts.push(msg);
+  if (!msg.isConnected && !msg.parentNode) parts.splice(2, 0, msg);
   screen(parts, 'Synchronisation');
   if (linkMsg) {
     say(linkMsg === true ? 'Connecté par le lien reçu par e-mail.' : linkMsg, linkMsg === true ? 'ok' : 'err');
@@ -1597,6 +1764,8 @@ function start() {
   $('ver').textContent = 'v' + APP_VERSION;
   initTheme();
   initNet();
+  suivreBandeau();
+  lienEvitement();
   fetch('questionnaire.json')
     .then(function (r) {
       if (!r.ok) throw new Error(r.status);

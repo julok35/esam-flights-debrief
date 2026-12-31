@@ -69,7 +69,7 @@ test('carte enregistrée : rouverte sans les fichiers, bornes et nom gardés, vo
   await expect(page.locator('#cartes')).toContainText('2 vols');
 
   await page.locator('#cartes').getByRole('button', { name: 'Supprimer' }).click();
-  await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(page.locator('#z-liste')).toBeHidden();
 });
 
@@ -81,7 +81,8 @@ test('carte et debrief : reliés depuis la carte, depuis la fiche, puis changés
   // Depuis la carte : le debrief du même jour est proposé en premier
   await creerCarte(page, [S1]);
   await expect(page.locator('#z-lien')).toContainText('Un debrief du même jour existe');
-  await expect(page.locator('#choixDebrief option').first()).toContainText('Même jour');
+  await expect(page.locator('#choixDebrief label').first()).toContainText('Même jour');
+  await expect(page.locator('#choixDebrief input[type="radio"]').first()).toBeChecked();
   await page.click('#relier');
   await expect(page.locator('#debriefRelie')).toContainText('Rex');
   await page.click('#versDebrief');
@@ -158,7 +159,7 @@ test('cartes synchronisées : trajectoires téléchargées à l’ouverture, lie
   // Supprimée sur A : vidée en ligne, retirée de B
   await a.page.click('#toutes');
   await a.page.locator('#cartes').getByRole('button', { name: 'Supprimer' }).click();
-  await a.page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await a.page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect.poll(() => sb.db.cartes[id].supprime).toBe(true);
   expect(sb.db.cartes[id].donnees).toBeNull();
   await b.page.click('#syncNow');

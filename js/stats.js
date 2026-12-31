@@ -167,7 +167,9 @@ function taux(id, l, base, pred, suffixe) {
     id: id,
     l: l,
     v: pct(n, base.length) + ' %',
-    detail: n + ' sur ' + base.length + (suffixe ? ' ' + suffixe : ''),
+    // Accord au singulier pour une base d'une seule fiche : « 1 sur 1 vol renseigné »
+    detail:
+      n + ' sur ' + base.length + (suffixe ? ' ' + (base.length > 1 ? suffixe : suffixe.replace(/s\b/g, '')) : ''),
     base: base.length,
     tendance: tendance(chrono(base), pred)
   };

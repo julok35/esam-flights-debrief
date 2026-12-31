@@ -74,7 +74,7 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   // F7 n'est pas attendue sans quasi-incident : la phase Vol compte 4 questions
   await expect(page.locator('.tabs [data-phase="vol"] .tab-p')).toHaveText('0/4');
   // Remarques : sans choix du rôle, pas de rôle à choisir, la remarque est celle du pilote
-  await page.getByRole('button', { name: '+ Ajouter une remarque' }).click();
+  await page.getByRole('button', { name: 'Ajouter une remarque' }).click();
   await expect(page.locator('.rem-card .chip')).toHaveCount(0);
   await page.locator('.rem-card textarea').fill('Départ retardé par le brouillard');
   await expect(page.locator('#saved')).toContainText('Enregistré à');
@@ -103,10 +103,11 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   await reste.locator('[data-reste-q="entete"]').click();
   await expect(page.locator('#q-entete')).toBeInViewport();
 
-  // Consultation : la même liste, sans le bouton pour clore
+  // Consultation : le résumé de ce qui reste, sans le détail ni le bouton pour clore, la note juste dessous
   await page.click('#homeBtn');
   await card.locator('[data-act="voir"]').click();
-  await expect(page.locator('#resteBox [data-reste-phase="chaud"] li')).toHaveCount(4);
+  await expect(page.locator('#resteBox')).toContainText('À chaud 4');
+  await expect(page.locator('#resteBox [data-reste-q]')).toHaveCount(0);
   await expect(page.locator('#closeBtn')).toHaveCount(0);
 
   // Clore quand même : confirmation dans la page, sans dialogue natif
@@ -120,7 +121,7 @@ test('debrief non terminé : ce qu’il reste à faire sur la carte et dans la n
   await page.click('#homeBtn');
   await expect(card.locator('.badge')).toHaveText('Terminé');
   await expect(card.locator('.card-r')).toHaveCount(0);
-  await expect(card.locator('[data-act="ouvrir"]')).toHaveText('Ouvrir');
+  await expect(card.locator('[data-act="ouvrir"]')).toHaveText('Modifier');
   expect(dialogs).toBe(0);
 });
 
@@ -166,7 +167,7 @@ test('tableau de bord : tendances, évolution, ce qui revient avec les debriefs 
   await importer(page, fiches);
   await expect(page.locator('#statsBtn')).toHaveText('Tableau de bord');
   await page.click('#statsBtn');
-  await expect(page.locator('.fbar-t strong')).toHaveText('Tableau de bord');
+  await expect(page.locator('h2.page-t')).toHaveText('Tableau de bord');
 
   // Indicateurs : valeur, base, tendance (3 des 4 derniers contre 0 des 4 précédents)
   await expect(page.locator('[data-kpi="total"] .kpi-v')).toHaveText('8');
@@ -199,7 +200,7 @@ test('tableau de bord : tendances, évolution, ce qui revient avec les debriefs 
   // Évolution : une colonne par période, la part mise en avant, la valeur au toucher, les chiffres en liste
   var cols = page.locator('#statsMois .evo-col');
   await expect(cols).toHaveCount(13); // un mois par colonne, mois vides compris
-  await expect(page.locator('#evoDetail')).toContainText('Touche une colonne');
+  await expect(page.locator('#evoDetail')).toContainText(/^\d+ debriefs, de /);
   await page.click('[data-mesure="quasi"]');
   await expect(page.locator('#statsMois .evo-acc')).toHaveCount(3);
   await cols.last().click();
@@ -225,5 +226,6 @@ test('tableau de bord : tendances, évolution, ce qui revient avec les debriefs 
   await page.locator('#points > li').first().locator('summary').click();
   await page.locator('#points > li').first().locator('.rec-f a').first().click();
   await expect(page).toHaveURL(/\/voir$/);
-  await expect(page.locator('#viewNote')).toContainText('Animal 8');
+  await expect(page.locator('.fbar-t')).toContainText('Animal 8');
+  await expect(page.locator('#viewNote')).toBeVisible();
 });

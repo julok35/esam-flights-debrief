@@ -115,8 +115,8 @@ test('zone scannée : critères cochés au départ, passage rapide écarté, cho
   await page.click('#f-phase [data-v="tout"]');
   await expect(page.locator('#toile')).toHaveAttribute('data-calculs', '1');
   await expect(page.locator('#criteres input:checked')).toHaveCount(5);
-  await expect(page.locator('#part-vitesse')).toHaveText('écarte 33 % du temps');
-  await expect(page.locator('#part-arrets')).toHaveText('écarte 0 % du temps');
+  await expect(page.locator('#part-vitesse')).toHaveText('écarte 33 %');
+  await expect(page.locator('#part-arrets')).toHaveText('écarte 0 %');
   await expect(page.locator('#compte')).toContainText('Compté : 67 %');
   await expect(page.locator('.frise')).toHaveCount(0);
 

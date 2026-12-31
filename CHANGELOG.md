@@ -2,6 +2,31 @@
 
 Versions de l'appli (semver). La version du questionnaire est suivie à part (`questionnaire.json`, champ `version`) ; les deux figurent dans chaque note exportée.
 
+## 1.13.0 - 2026-12-31
+
+Refonte de l'interface, questionnaire inchangé (2.2) : aucune question ajoutée, retirée ni reformulée.
+
+- Suppression d'un debrief, d'une carte, d'un quasi-incident ou d'une remarque : la confirmation ne tombe plus sous le même doigt (« Annuler » d'abord), elle écrit la conséquence (« sur tous les appareils » une fois connecté) et se termine par « Supprimer définitivement ».
+- Accueil : un seul bouton principal (« Nouveau debrief »), « Tableau de bord » et « Cartes » côte à côte, l'état de la synchronisation sur une ligne. Dans la liste, une ligne par debrief avec ses informations sur une ligne, « Compléter » ou « Consulter » en premier, « Ouvrir » devient « Modifier », la corbeille en retrait. État vide expliqué.
+- Fiche : titre et heure d'enregistrement en tête, onglets des phases calés sous le bandeau avec l'onglet courant toujours visible, bloc « Fiche » compact (date et espèce côte à côte, « Ma position »). Choix unique en pastilles rondes, choix multiples en rectangles, options exclusives sur leur ligne. Compteur vide : « Non renseigné ».
+- Note : « Clore » en tête, ce qui reste à faire replié par phase, un seul bouton principal d'export (« Partager » quand l'appareil le permet, sinon « Télécharger »), le texte de la note replié.
+- Consultation : la note juste sous le résumé de ce qui reste ; le détail question par question reste sur l'écran de la note.
+- Tableau de bord : indicateurs en liste avec les nombres alignés à droite, « Ce qui revient » avant « Évolution », flèches de tendance dessinées, accord au singulier (« 1 sur 1 renseigné »).
+- Carte de couverture : sur grand écran, la carte reste à gauche et les réglages défilent à droite ; sur téléphone, la carte reste en haut de l'écran pendant les réglages. L'avertissement « une zone colorée a été vue, pas écartée » est sous la légende. Le thème choisi dans l'appli s'applique aussi à la carte.
+- États : échec d'enregistrement expliqué avec l'issue (garder l'appli ouverte, exporter la note), messages en bas d'écran sur toute la largeur et affichés plus longtemps quand ils sont longs, bandeau « Hors ligne » sous l'en-tête, bouton d'envoi du lien de connexion occupé pendant l'envoi.
+- Visuel : plus de boîte dans une boîte (les sections se séparent par l'espace, un titre et un filet), bordures des champs à 3:1 de contraste, texte à 16 px au moins partout, icônes dessinées à la place des caractères, bandeau sombre en thème sombre, couleurs par tokens sémantiques (`--color-[élément]-[priorité]-[état]`).
+- « Cet appareil » remplace « ce téléphone » dans tous les messages.
+- Écran large : tous les onglets des phases sont visibles (ils passent à la ligne), l'onglet courant n'est plus hors champ.
+- Thème sombre : une option cochée est claire, le jaune plein reste réservé au bouton principal.
+- Accueil sur téléphone : l'état du debrief passe au-dessus du titre, le numéro Pat'rouille manquant n'est dit qu'une fois, « Compléter » ou « Modifier » toujours à gauche de « Consulter ».
+- Consultation : titre et état une seule fois en tête, section vide non affichée. Écran de la note : résumé court (« Reste 19 questions et 2 champs de la fiche »), le détail étant dans les volets.
+- Grilles : une valeur par défaut est teintée et dite sur sa ligne (« par défaut ») tant qu'elle n'est pas confirmée, sans légende ni pointillé.
+- Tableau de bord, « Ce qui revient » : libellé sur toute la largeur, nombre à droite de la barre. Carte : part du temps écartée par chaque critère alignée à droite, fichier refusé signalé comme ignoré.
+- Carte : debrief à relier choisi par boutons radio quand il y en a peu. Bascule de thème dans le bandeau de la carte. Tableau de bord : colonnes du graphique d'au moins 44 px, valeur écrite sur chacune, défilement calé sur la période la plus récente.
+- Clavier : le lien « Aller au contenu » ne renvoie plus à l'accueil et ne ferme plus une carte ouverte ; après un changement d'écran ou une suppression, le focus revient dans le contenu ; les choix de fichiers sont de vrais boutons.
+- Messages et états vides : lien de connexion non envoyé hors ligne, erreur du serveur avec la marche à suivre, fichier refusé à l'import nommé, « Nouveau debrief » sur un tableau de bord vide, « Effacer les filtres » après une recherche sans résultat.
+- Écran large et finitions : actions de la consultation à largeur égale, accueil de la page carte limité à 720 px, lignes plus courtes, libellés des boutons rouges plus grands, ponctuation des questions qui ne passe plus seule à la ligne, un seul filet avant « Note Obsidian ».
+
 ## 1.12.0 - 2026-12-28
 
 Cahier des charges v0.11, questionnaire inchangé (2.2).

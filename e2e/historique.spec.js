@@ -103,7 +103,9 @@ test('historique : recherche sans accents, filtres par état et par année, cons
   await expect(page.locator('#ficheList .card')).toHaveCount(2);
   // Filtres gardés au retour sur l'accueil
   await page.locator('#ficheList [data-act="voir"]').first().click();
-  await expect(page.locator('#viewNote')).toContainText('Données Airdata');
+  // La section réservée aux données Airdata, vide, n'est pas affichée en lecture
+  await expect(page.locator('#viewNote')).toContainText('6. Analyse');
+  await expect(page.locator('#viewNote')).not.toContainText('Données Airdata');
   await expect(page.locator('#viewNote h3').first()).toBeVisible();
   await expect(page.locator('#viewNote')).not.toContainText('esam-debrief-data');
   await page.click('#homeBtn');
@@ -111,7 +113,7 @@ test('historique : recherche sans accents, filtres par état et par année, cons
   // Résumé de la fiche dans la liste
   await page.click('[data-annee=""]');
   await expect(page.locator('[data-id="' + FICHES[0].debrief_id + '"] .card-m')).toContainText(
-    "Apport : Localisation de l'animal ; Quasi-incident"
+    "Apport : Localisation de l'animal · Quasi-incident"
   );
   await expect(page.locator('[data-id="' + FICHES[2].debrief_id + '"] .card-m')).toContainText('Non engagé');
 });
@@ -178,8 +180,10 @@ test('synchronisation : une fiche saisie sur un appareil arrive sur l’autre, m
   // A supprime : la suppression est transmise, B la retire
   await a.page.click('#homeBtn');
   await a.page.locator('#ficheList').getByRole('button', { name: 'Supprimer' }).click();
-  await a.page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await a.page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(a.page.locator('#ficheList')).toHaveCount(0);
+  // Liste vide après la suppression : le focus reste dans le contenu
+  await expect(a.page.locator('#app')).toBeFocused();
   await expect.poll(() => sb.db.rows[id].supprime).toBe(true);
   expect(sb.db.rows[id].data).toBeNull();
   await b.page.click('#syncNow');
@@ -190,7 +194,7 @@ test('synchronisation : une fiche saisie sur un appareil arrive sur l’autre, m
   // Déconnexion : plus aucun appel, les fiches restent
   await a.page.click('#accountBtn');
   await a.page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await a.page.getByRole('button', { name: 'Confirmer la déconnexion' }).click();
+  await a.page.locator('.confirm-box').getByRole('button', { name: 'Se déconnecter' }).click();
   await expect(a.page.locator('#cloudEmail')).toBeVisible();
   await a.ctx.close();
   await b.ctx.close();
@@ -210,6 +214,25 @@ test('connexion par le lien reçu par e-mail', async ({ browser }) => {
   await expect(a.page.locator('#cloudWho')).toHaveText('Connecté : pilote@esam.test');
   await a.page.goto('/#error=access_denied&error_code=otp_expired');
   await expect(a.page.locator('#cloudMsg')).toContainText('expiré');
+  await a.ctx.close();
+});
+
+test('hors ligne, le lien de connexion n’est pas envoyé et le message le dit', async ({ browser }) => {
+  var sb = fakeSupabase();
+  var a = await device(browser, sb);
+  await a.page.goto('/');
+  await a.page.evaluate(
+    (u) => localStorage.setItem('esam-debrief-cloud', JSON.stringify({ url: u, key: 'cle-publique' })),
+    URL_SB
+  );
+  await a.page.goto('/#/compte');
+  await a.page.fill('#cloudEmail', 'pilote@esam.test');
+  // Coupure simulée sur la requête elle-même : le Supabase fictif répondrait même hors ligne
+  await a.page.route(/\/auth\/v1\/otp/, (route) => route.abort('internetdisconnected'));
+  await a.page.click('#sendCode');
+  await expect(a.page.locator('#cloudMsg')).toHaveText(
+    "Pas de réseau : rien n'a été envoyé. Réessaie une fois connecté à internet."
+  );
   await a.ctx.close();
 });
 
