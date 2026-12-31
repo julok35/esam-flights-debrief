@@ -3,7 +3,7 @@
  * Dessin : scene.js. Enregistrement : cartes.js. Ce qui sort de l'appareil : les emprises des cartes vers l'IGN
  * (ign.js) et, si l'utilisateur est connecté, les cartes vers Supabase (cloud.js).
  * Adresses : #c=<carte> ouvre une carte enregistrée ; #debrief=<fiche> ouvre la carte de ce debrief, ou en prépare une. */
-import { $, h, toast, frDate } from './util.js';
+import { $, h, ic, toast, frDate, lireTheme, appliquerTheme, suivreBandeau } from './util.js';
 import { APP_VERSION } from './version.js';
 import * as C from './couverture.js';
 import * as ign from './ign.js';
@@ -64,18 +64,25 @@ var questionnaire = null; // pour écrire le titre des fiches
 
 var app = $('app');
 var zones = {};
-['titre', 'depot', 'liste', 'etat', 'carte', 'lien', 'vols', 'plus'].forEach(function (k) {
+// Accueil de la page : dépôt et liste. Carte ouverte : l'atelier, carte d'un côté, lecture et réglages de l'autre.
+var atelier = h('div', { id: 'atelier' });
+var cote = h('div', { id: 'cote' });
+['depot', 'liste', 'titre', 'etat', 'carte', 'lecture', 'vols', 'plus', 'lien'].forEach(function (k) {
   zones[k] = h('section', { id: 'z-' + k, class: 'zone', hidden: k !== 'depot' });
-  app.appendChild(zones[k]);
+  if (k === 'depot' || k === 'liste') app.appendChild(zones[k]);
+  else if (k === 'titre' || k === 'etat' || k === 'carte') atelier.appendChild(zones[k]);
+  else cote.appendChild(zones[k]);
 });
+atelier.appendChild(cote);
+app.appendChild(atelier);
 
 /* ---------- Petits composants ---------- */
 
 /** Un seul choix possible : boutons accolés. Chaque option peut avoir une explication, affichée quand elle est choisie. */
 function segments(nom, titre, options, get, set) {
-  var aide = h('p', { class: 'seg-aide' });
+  var aide = h('p', { class: 'choix-aide' });
   var boite = h('div', {
-    class: 'seg' + (options.length > 3 ? ' n4' : ''),
+    class: 'choix' + (options.length > 3 ? ' n4' : ''),
     role: 'radiogroup',
     'aria-label': titre,
     id: 'f-' + nom
@@ -146,7 +153,7 @@ function depot() {
   var boite = h(
     'div',
     { class: 'depot' },
-    h('h2', null, 'Nouvelle carte'),
+    h('h2', { class: 'page-t' }, 'Nouvelle carte'),
     h('p', { id: 'pourFiche', class: 'recu', hidden: true }),
     h(
       'p',
@@ -155,7 +162,7 @@ function depot() {
     ),
     h(
       'div',
-      { class: 'row' },
+      { class: 'grp' },
       h('button', { type: 'button', class: 'btn', onclick: () => choisir.click() }, 'Choisir les fichiers'),
       h(
         'button',
@@ -165,13 +172,13 @@ function depot() {
     ),
     choisir,
     dossier,
+    h('div', { id: 'recu', role: 'status' }),
+    h('p', { class: 'hint' }, 'En complément : les logs de vol en CSV (Airdata ou Open DroneLog).'),
     h(
       'p',
       { class: 'hint' },
-      "Les vidéos ne sont pas lues. La trajectoire et l'orientation des caméras sont enregistrées avec la carte, sur cet appareil et, si tu es connecté, dans la base partagée avec les membres. La zone de la carte est demandée à l'IGN."
-    ),
-    h('p', { class: 'hint' }, 'En complément, si tu les as : les logs de vol en CSV (Airdata ou Open DroneLog).'),
-    h('div', { id: 'recu', role: 'status' })
+      "Les vidéos ne sont pas lues. Trajectoire et orientation des caméras restent sur cet appareil, et vont dans la base partagée si tu es connecté. La zone de la carte est demandée à l'IGN."
+    )
   );
   boite.addEventListener('dragover', function (e) {
     e.preventDefault();
@@ -229,7 +236,7 @@ async function recevoir(liste) {
   essai += 1;
   arreter();
   preparerVols();
-  masquer(['titre', 'etat', 'carte', 'lien', 'vols', 'plus']);
+  masquer(['titre', 'etat', 'carte', 'lecture', 'lien', 'vols', 'plus']);
   recapituler();
 }
 
@@ -426,24 +433,42 @@ function dessinerListe() {
               h(
                 'p',
                 { class: 'card-m' },
-                (c.titre ? frDate(c.jour) + ', ' : '') +
-                  pl(c.vols.length, 'vol') +
-                  ', ' +
-                  c.vols.map((v) => heure(v.debut)).join(', '),
-                h('br'),
-                f ? 'Debrief : ' + titreFiche(f) : 'Pas reliée à un debrief'
+                (c.titre ? [frDate(c.jour)] : [])
+                  .concat([pl(c.vols.length, 'vol'), c.vols.map((v) => heure(v.debut)).join(', ')])
+                  .join(' · ')
               ),
+              h('p', { class: 'card-m' }, f ? 'Debrief : ' + titreFiche(f) : 'Pas reliée à un debrief'),
               h(
                 'div',
-                { class: 'row' },
-                h('a', { class: 'btn', href: '#c=' + encodeURIComponent(c.carte_id), 'data-act': 'ouvrir' }, 'Ouvrir'),
-                confirmButton('Supprimer', 'Confirmer la suppression', function () {
-                  K.supprimer(c.carte_id).then(function () {
-                    toast('Carte supprimée');
-                    synchroniser(0);
-                    dessinerListe();
-                  });
-                })
+                { class: 'card-a' },
+                h(
+                  'div',
+                  { class: 'grp' },
+                  h(
+                    'a',
+                    { class: 'btn sec', href: '#c=' + encodeURIComponent(c.carte_id), 'data-act': 'ouvrir' },
+                    'Ouvrir'
+                  )
+                ),
+                confirmButton(
+                  'Supprimer',
+                  'Supprimer définitivement',
+                  function () {
+                    K.supprimer(c.carte_id).then(function () {
+                      toast('Carte supprimée');
+                      synchroniser(0);
+                      dessinerListe();
+                    });
+                  },
+                  null,
+                  {
+                    icone: 'corbeille',
+                    detail: () =>
+                      cloud.configured() && cloud.signedIn()
+                        ? 'Cette carte sera supprimée sur tous les appareils.'
+                        : 'Cette carte sera supprimée de cet appareil.'
+                  }
+                )
               )
             );
           })
@@ -468,7 +493,7 @@ function accueil(ficheId) {
   fichiers = { srts: [], logs: [], refus: [] };
   vols = [];
   $('recu').textContent = '';
-  masquer(['titre', 'etat', 'carte', 'lien', 'vols', 'plus']);
+  masquer(['titre', 'etat', 'carte', 'lecture', 'lien', 'vols', 'plus']);
   zones.depot.hidden = false;
   pourFiche = ficheId || null;
   $('pourFiche').hidden = true;
@@ -501,7 +526,7 @@ async function ouvrirCarte(id) {
   }
   carte = c;
   zones.depot.hidden = zones.liste.hidden = true;
-  masquer(['carte', 'lien', 'vols', 'plus']);
+  masquer(['carte', 'lecture', 'lien', 'vols', 'plus']);
   bandeau();
   try {
     avancer('Ouverture de la carte...');
@@ -545,13 +570,14 @@ function bandeau() {
         'button',
         {
           type: 'button',
-          class: 'btn sec small',
+          class: 'btn ter retour',
           id: 'toutes',
           onclick: () => (history.pushState(null, '', location.pathname), accueil())
         },
+        ic('back'),
         'Mes cartes'
       ),
-      h('strong', { id: 'nomCarte' }, carte ? titreCarte(carte) : 'Carte non enregistrée')
+      h('h2', { class: 'page-t', id: 'nomCarte' }, carte ? titreCarte(carte) : 'Carte non enregistrée')
     )
   );
 }
@@ -564,8 +590,12 @@ function lier(choisir) {
   Promise.all([store.all(), K.lister()]).then(function (x) {
     z.textContent = '';
     var f = x[0].find((y) => y.debrief_id === carte.debrief_id);
-    var boite = h('div', { class: 'q' });
-    z.appendChild(boite);
+    var q = h('div', { class: 'q' });
+    var boite = h('div', { class: 'f' });
+    var nommer = h('div', { class: 'f' });
+    q.appendChild(boite);
+    q.appendChild(nommer);
+    z.appendChild(q);
     boite.appendChild(h('p', { class: 'f-l' }, 'Debrief de cette intervention'));
     function relier(id) {
       carte.debrief_id = id;
@@ -575,14 +605,14 @@ function lier(choisir) {
       });
     }
     if (f && !choisir) {
-      boite.appendChild(h('p', { id: 'debriefRelie' }, h('strong', null, titreFiche(f))));
+      boite.appendChild(h('p', { id: 'debriefRelie', class: 'reliee' }, h('strong', null, titreFiche(f))));
       boite.appendChild(
         h(
           'div',
-          { class: 'row' },
+          { class: 'grp' },
           h(
             'a',
-            { class: 'btn', id: 'versDebrief', href: './#/f/' + encodeURIComponent(f.debrief_id) + '/voir' },
+            { class: 'btn sec', id: 'versDebrief', href: './#/f/' + encodeURIComponent(f.debrief_id) + '/voir' },
             'Ouvrir le debrief'
           ),
           h('button', { type: 'button', class: 'btn sec', id: 'changer', onclick: () => lier(true) }, 'Changer')
@@ -590,11 +620,7 @@ function lier(choisir) {
       );
     } else if (!x[0].length)
       boite.appendChild(
-        h(
-          'p',
-          { class: 'hint' },
-          'Aucun debrief sur cet appareil. Crée la fiche dans l’appli, puis reviens ici pour la relier.'
-        )
+        h('p', { class: 'hint' }, 'Aucun debrief sur cet appareil. Crée-le dans l’appli, puis reviens le relier ici.')
       );
     else {
       var possibles = K.fichesPossibles(x[0], x[1], carte);
@@ -623,7 +649,7 @@ function lier(choisir) {
       boite.appendChild(
         h(
           'div',
-          { class: 'row' },
+          { class: 'grp' },
           h('button', { type: 'button', class: 'btn', id: 'relier', onclick: () => relier(choix.value) }, 'Relier'),
           f
             ? h('button', { type: 'button', class: 'btn sec', id: 'detacher', onclick: () => relier(null) }, 'Détacher')
@@ -645,9 +671,9 @@ function lier(choisir) {
       $('nomCarte').textContent = titreCarte(carte);
       enregistrerCarte();
     });
-    boite.appendChild(h('label', { class: 'f-l', for: 'titreCarte' }, 'Nom de la carte'));
-    boite.appendChild(nom);
-    boite.appendChild(h('p', { class: 'hint etat-synchro' }));
+    nommer.appendChild(h('label', { class: 'f-l', for: 'titreCarte' }, 'Nom de la carte'));
+    nommer.appendChild(nom);
+    nommer.appendChild(h('p', { class: 'hint etat-synchro' }));
     etatSynchro();
   });
 }
@@ -682,10 +708,10 @@ function avancer(texte, part, erreur, relancer) {
     zones.etat.appendChild(
       h(
         'div',
-        { class: 'block', role: 'status' },
+        { class: 'etat', role: 'status' },
         h('p', { class: 'msg' }),
         h('progress', { class: 'jauge', max: '1' }),
-        h('div', { class: 'row' })
+        h('div', { class: 'grp' })
       )
     );
     m = zones.etat.querySelector('.msg');
@@ -694,7 +720,7 @@ function avancer(texte, part, erreur, relancer) {
   m.classList.toggle('err', !!erreur);
   var j = zones.etat.querySelector('progress');
   j.hidden = !!erreur;
-  var bas = zones.etat.querySelector('.row');
+  var bas = zones.etat.querySelector('.grp');
   bas.textContent = '';
   bas.hidden = !relancer;
   if (relancer)
@@ -827,7 +853,8 @@ function montrer(r) {
   bandeau();
   lier();
   zones.carte.textContent = '';
-  zones.carte.hidden = zones.vols.hidden = zones.plus.hidden = false;
+  zones.lecture.textContent = '';
+  zones.carte.hidden = zones.lecture.hidden = zones.vols.hidden = zones.plus.hidden = false;
   var toile = h('canvas', {
     id: 'toile',
     tabindex: '0',
@@ -836,6 +863,7 @@ function montrer(r) {
   });
   var bouton = (id, titre, texte, f) =>
     h('button', { type: 'button', id: id, class: 'rond', 'aria-label': titre, title: titre, onclick: f }, texte);
+  var doigt = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   var b3 = bouton('btn3d', 'Changer de vue', '', function () {
     reglage.relief = !reglage.relief;
     scene.relief(reglage.relief);
@@ -845,19 +873,23 @@ function montrer(r) {
     b3.textContent = reglage.relief ? '2D' : '3D';
     b3.setAttribute('aria-label', reglage.relief ? 'Voir de dessus' : 'Voir en 3D');
     b3.title = b3.getAttribute('aria-label');
-    $('gestes').textContent = reglage.relief
-      ? 'Un doigt : déplacer. Deux doigts : zoomer, tourner, incliner. À la souris : clic droit pour tourner. Touche un point pour savoir quand tu l’as regardé.'
-      : 'Un doigt : déplacer. Deux doigts : zoomer. Touche un point pour savoir quand tu l’as regardé.';
+    $('gestes').textContent =
+      (doigt ? 'Deux doigts : zoomer' : 'Molette : zoomer') +
+      (reglage.relief ? (doigt ? ', tourner, incliner.' : '. Clic droit : tourner, incliner.') : '.');
   }
   var intensite = h('input', {
     type: 'range',
+    class: 'curseur',
     id: 'intensite',
     min: '0',
     max: '90',
     step: '5',
     value: String(reglage.intensite)
   });
+  var remplir = () => intensite.style.setProperty('--part', (Number(intensite.value) / 90) * 100 + '%');
+  remplir();
   intensite.addEventListener('input', function () {
+    remplir();
     reglage.intensite = Number(intensite.value);
     scene.intensite(reglage.intensite / 100);
   });
@@ -871,18 +903,36 @@ function montrer(r) {
         'div',
         { class: 'outils' },
         b3,
-        bouton('btnPlus', 'Agrandir', '+', () => scene.zoomer(1.6)),
-        bouton('btnMoins', 'Réduire', '-', () => scene.zoomer(1 / 1.6)),
+        bouton('btnPlus', 'Agrandir', ic('plus'), () => scene.zoomer(1.6)),
+        bouton('btnMoins', 'Réduire', ic('minus'), () => scene.zoomer(1 / 1.6)),
         bouton('btnNord', 'Nord en haut', 'N', () => scene.nord())
       ),
-      h('button', { type: 'button', class: 'btn', id: 'btnZone', onclick: entourer }, 'Choisir la zone de vol'),
-      h('div', { class: 'bas' }, h('ul', { class: 'legende', id: 'legende' }), h('span', { class: 'source' }, '© IGN'))
+      h('button', { type: 'button', class: 'btn sec sur-carte', id: 'btnZone', onclick: entourer }, 'Entourer la zone'),
+      h(
+        'div',
+        { class: 'bas' },
+        h('ul', { class: 'legende', id: 'legende', role: 'list' }),
+        h('span', { class: 'source' }, '© IGN')
+      )
     )
   );
-  zones.carte.appendChild(h('p', { class: 'hint gestes', id: 'gestes' }));
-  zones.carte.appendChild(h('div', { id: 'detail', 'aria-live': 'polite' }));
-  zones.carte.appendChild(blocCriteres());
-  zones.carte.appendChild(
+  // Sous la légende, en clair : ce que la couleur ne dit pas
+  zones.lecture.appendChild(
+    h(
+      'div',
+      { class: 'lecture' },
+      h(
+        'p',
+        { class: 'limite' },
+        'Une zone colorée a été vue par la caméra, pas écartée : en forêt, elle a pu ne voir que la cime des arbres.'
+      ),
+      h('p', null, 'Touche un point de la carte pour savoir quand tu l’as regardé.'),
+      h('p', { class: 'hint', id: 'gestes' })
+    )
+  );
+  zones.lecture.appendChild(h('div', { id: 'detail', 'aria-live': 'polite' }));
+  zones.lecture.appendChild(blocCriteres());
+  zones.lecture.appendChild(
     h(
       'div',
       { class: 'q' },
@@ -922,6 +972,7 @@ function montrer(r) {
   }
   if (!scene) {
     zones.carte.textContent = '';
+    masquer(['lecture', 'vols', 'plus']);
     zones.carte.appendChild(
       h(
         'p',
@@ -989,7 +1040,7 @@ function blocCriteres() {
           )
         )
       ),
-      h('p', { class: 'seg-aide', id: 'compte', role: 'status' })
+      h('p', { class: 'choix-aide', id: 'compte', role: 'status' })
     )
   );
 }
@@ -1289,7 +1340,7 @@ function detail(x, y) {
   d.appendChild(
     h(
       'div',
-      { class: 'block fiche-point' },
+      { class: 'fiche-point' },
       h(
         'div',
         { class: 'tete' },
@@ -1304,7 +1355,7 @@ function detail(x, y) {
                 l.length +
                 ' fois'
         ),
-        h('button', { type: 'button', class: 'rond petit', 'aria-label': 'Fermer', onclick: fermer }, '×')
+        h('button', { type: 'button', class: 'btn ter icone', 'aria-label': 'Fermer', onclick: fermer }, ic('fermer'))
       ),
       h(
         'p',
@@ -1518,7 +1569,7 @@ function entourer() {
       'div',
       { class: 'consigne' },
       h('strong', null, 'Entoure avec le doigt la partie du vol à garder'),
-      h('button', { type: 'button', class: 'btn sec small', id: 'annulerZone', onclick: annuler }, 'Annuler')
+      h('button', { type: 'button', class: 'btn sec', id: 'annulerZone', onclick: annuler }, 'Annuler')
     )
   );
   var pts = null;
@@ -1658,7 +1709,7 @@ function dessinerVols() {
       reglage.phase === 'zone'
         ? h(
             'button',
-            { type: 'button', class: 'btn sec', id: 'refaireZone', onclick: entourer },
+            { type: 'button', class: 'btn sec wide', id: 'refaireZone', onclick: entourer },
             'Entourer une autre zone'
           )
         : null,
@@ -1751,16 +1802,7 @@ function options() {
         h('summary', null, 'Durées et surfaces'),
         h('div', { class: 'fold-b tw' }, h('table', { class: 'bilan', id: 'bilan' }))
       ),
-      h(
-        'p',
-        { class: 'hint' },
-        "Une zone colorée a été parcourue par la caméra, elle n'est pas écartée pour autant : en forêt, la caméra a pu ne voir que la cime des arbres."
-      ),
-      h(
-        'div',
-        { class: 'row' },
-        h('button', { type: 'button', class: 'btn sec', id: 'image', onclick: enregistrer }, "Enregistrer l'image")
-      )
+      h('button', { type: 'button', class: 'btn sec wide', id: 'image', onclick: enregistrer }, "Enregistrer l'image")
     )
   );
   chiffres();
@@ -1903,6 +1945,8 @@ function enregistrer() {
   }, 'image/png');
 }
 
+appliquerTheme(lireTheme());
+suivreBandeau();
 $('ver').textContent = 'v' + APP_VERSION;
 depot();
 fetch('questionnaire.json')

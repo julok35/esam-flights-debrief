@@ -43,16 +43,14 @@ function bars(rows) {
 
 /* ---------- Tendance ---------- */
 
-var FLECHES = { hausse: '↗', baisse: '↘', stable: '→' };
-
-/** « En hausse : 3 des 5 derniers, contre 1 des 5 précédents », précédé d'une flèche (le sens est aussi écrit). */
+/** « En hausse : 3 des 5 derniers, contre 1 des 5 précédents », précédé d'une flèche dessinée (app.css, .tend-i) ; le
+ * sens est aussi écrit. */
 function tendanceNode(t) {
   if (!t) return null;
   return h(
     'span',
     { class: 'tend t-' + t.sens, 'data-tendance': t.sens },
-    h('span', { class: 'tend-i', 'aria-hidden': 'true' }, FLECHES[t.sens]),
-    ' ',
+    h('span', { class: 'tend-i', 'aria-hidden': 'true' }),
     h('strong', null, tendanceSens(t)),
     ' : ' + tendanceDetail(t)
   );
@@ -62,14 +60,14 @@ function tendanceNode(t) {
 
 function kpiTiles(kpis) {
   return h(
-    'div',
+    'ul',
     { class: 'kpis', id: 'kpis' },
     kpis.map(function (k) {
       return h(
-        'div',
+        'li',
         { class: 'kpi', 'data-kpi': k.id },
-        h('span', { class: 'kpi-v' }, k.v),
         h('span', { class: 'kpi-l' }, k.l),
+        h('span', { class: 'kpi-v' }, k.v),
         k.detail ? h('span', { class: 'kpi-d' }, k.detail) : null,
         k.tendance ? h('span', { class: 'kpi-t' }, tendanceNode(k.tendance)) : null
       );
@@ -153,7 +151,10 @@ function evolutionBlock(q, list) {
     var sel = ps.find(function (p) {
       return p.id === choisie;
     });
-    detail.textContent = sel ? phrase(sel) : 'Touche une colonne pour lire sa valeur.';
+    // Sans colonne choisie : la période couverte et son total, plutôt qu'une consigne
+    detail.textContent = sel
+      ? phrase(sel)
+      : pluriel(list.length, 'debrief', 'debriefs') + ', de ' + ps[0].l + ' à ' + ps[ps.length - 1].l;
     detail.classList.toggle('hint', !sel);
     legende.hidden = !mesure;
     legende.textContent = '';
@@ -167,13 +168,9 @@ function evolutionBlock(q, list) {
   draw();
   return h(
     'section',
-    { class: 'block evo', id: 'statsMois' },
+    { class: 'sect evo', id: 'statsMois' },
     h('h3', { class: 'st-h' }, 'Évolution'),
-    h(
-      'p',
-      { class: 'hint' },
-      'Debriefs ' + GRAINS[ev.grain] + ", selon la date d'intervention. Maximum : " + max + '.'
-    ),
+    h('p', { class: 'hint' }, 'Debriefs ' + GRAINS[ev.grain] + ", selon la date d'intervention."),
     choice(
       'mesure',
       'Mettre en avant',
@@ -189,7 +186,7 @@ function evolutionBlock(q, list) {
     h('div', { class: 'evo-chart' }, plot, axe),
     legende,
     detail,
-    h('details', { class: 'evo-table' }, h('summary', null, 'Voir les chiffres'), chiffres)
+    h('details', { class: 'evo-table' }, h('summary', null, 'Chiffres'), chiffres)
   );
 }
 
@@ -208,11 +205,10 @@ function pointRow(q, r, entete) {
   return h(
     'li',
     { class: 'rec', 'data-point': r.id },
-    entete ? h('span', { class: 'rec-c' }, entete) : null,
     h(
       'div',
       { class: 'bar' },
-      h('span', { class: 'bar-l' }, r.l),
+      h('span', { class: 'bar-l' }, entete ? h('span', { class: 'rec-c' }, entete + ' : ') : null, r.l),
       h('span', { class: 'bar-v' }, r.n + ' sur ' + r.base + ' (' + r.pct + ' %)'),
       h('span', { class: 'bar-track', 'aria-hidden': 'true' }, fill)
     ),
@@ -221,7 +217,7 @@ function pointRow(q, r, entete) {
     h(
       'details',
       { class: 'rec-f' },
-      h('summary', null, r.n > 1 ? 'Voir les ' + r.n + ' debriefs' : 'Voir le debrief'),
+      h('summary', null, r.n > 1 ? 'Les ' + r.n + ' debriefs' : 'Le debrief'),
       h(
         'ul',
         null,
@@ -253,23 +249,15 @@ function pointsBlock(q, rec, total) {
     );
   return h(
     'section',
-    { class: 'block', id: 'recurrences' },
+    { class: 'sect', id: 'recurrences' },
     h('h3', { class: 'st-h' }, 'Ce qui revient'),
-    h(
-      'p',
-      { class: 'hint' },
-      'Les points signalés dans au moins ' +
-        RECURRENCE_MIN +
-        ' debriefs, du plus fréquent au moins fréquent. La tendance compare les derniers debriefs aux précédents, à partir de ' +
-        TENDANCE_MIN +
-        ' debriefs.'
-    ),
+    h('p', { class: 'hint' }, 'Signalé dans au moins ' + RECURRENCE_MIN + ' debriefs, du plus au moins fréquent.'),
     body,
     rec.nbPoints > rec.points.length
       ? h(
           'p',
           { class: 'hint' },
-          'Et ' + (rec.nbPoints - rec.points.length) + ' autres points récurrents : voir par thème ci-dessous.'
+          'Et ' + (rec.nbPoints - rec.points.length) + ' autres points récurrents, par thème plus bas.'
         )
       : null
   );
@@ -281,7 +269,7 @@ function themesBlock(q, rec) {
     rec.themes.map(function (t) {
       return h(
         'details',
-        { class: 'block fold', 'data-rec-theme': t.id },
+        { class: 'fold', 'data-rec-theme': t.id },
         h('summary', null, t.l),
         h(
           'div',
@@ -337,15 +325,9 @@ function verifBlock(q, list) {
   var n = v.incoherences.length + v.nonTermines.length;
   return h(
     'section',
-    { class: 'block verif', id: 'aVerifier' },
+    { class: 'sect verif', id: 'aVerifier' },
     h('h3', { class: 'st-h' }, 'Fiches à vérifier'),
-    n
-      ? h(
-          'p',
-          { class: 'hint' },
-          "Rien n'est corrigé automatiquement : ouvre la fiche pour voir ce qui manque, puis la compléter."
-        )
-      : h('p', { class: 'hint' }, 'Aucune fiche à vérifier sur cette période.'),
+    n ? null : h('p', { class: 'hint' }, 'Aucune fiche à vérifier sur cette période.'),
     v.incoherences.length
       ? [
           h('h4', { class: 'st-qt' }, 'Incohérences (' + v.incoherences.length + ')'),
@@ -426,7 +408,7 @@ function detailBlock(st) {
     st.phases.map(function (p) {
       return h(
         'details',
-        { class: 'block fold', 'data-phase': p.id },
+        { class: 'fold', 'data-phase': p.id },
         h('summary', null, p.l),
         h(
           'div',
@@ -450,9 +432,17 @@ function detailBlock(st) {
 /** Tout le tableau de bord pour une liste de fiches (déjà filtrée sur la période). */
 export function tableau(q, list) {
   var st = computeStats(q, list);
-  if (!st.total) return [h('p', { class: 'hint' }, 'Aucun debrief sur cette période.')];
+  if (!st.total)
+    return [
+      h(
+        'div',
+        { class: 'vide', id: 'statsVide' },
+        h('strong', null, 'Aucun debrief sur cette période'),
+        h('p', null, 'Les tendances apparaissent à partir de ' + TENDANCE_MIN + ' debriefs.')
+      )
+    ];
   var rec = recurrences(q, list);
-  return [kpiTiles(st.kpis), evolutionBlock(q, list), pointsBlock(q, rec, st.total), verifBlock(q, list)]
+  return [kpiTiles(st.kpis), pointsBlock(q, rec, st.total), verifBlock(q, list), evolutionBlock(q, list)]
     .concat(themesBlock(q, rec), detailBlock(st))
     .filter(Boolean);
 }

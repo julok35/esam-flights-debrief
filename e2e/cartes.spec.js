@@ -69,7 +69,7 @@ test('carte enregistrée : rouverte sans les fichiers, bornes et nom gardés, vo
   await expect(page.locator('#cartes')).toContainText('2 vols');
 
   await page.locator('#cartes').getByRole('button', { name: 'Supprimer' }).click();
-  await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(page.locator('#z-liste')).toBeHidden();
 });
 
@@ -158,7 +158,7 @@ test('cartes synchronisées : trajectoires téléchargées à l’ouverture, lie
   // Supprimée sur A : vidée en ligne, retirée de B
   await a.page.click('#toutes');
   await a.page.locator('#cartes').getByRole('button', { name: 'Supprimer' }).click();
-  await a.page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await a.page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect.poll(() => sb.db.cartes[id].supprime).toBe(true);
   expect(sb.db.cartes[id].donnees).toBeNull();
   await b.page.click('#syncNow');

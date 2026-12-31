@@ -95,7 +95,7 @@ export async function device(browser, sb) {
 
 export async function connect(page, sb) {
   await page.goto('/');
-  await expect(page.locator('#syncState')).toContainText('non activée');
+  await expect(page.locator('#syncState')).toContainText('Sur cet appareil seulement');
   await page.click('#accountBtn');
   // Projet par défaut (js/config.js) remplacé par le Supabase simulé
   if (!(await page.locator('#cloudUrl').isVisible())) await page.click('#cloudConfig summary');
@@ -111,7 +111,7 @@ export async function connect(page, sb) {
   await expect(page.locator('#cloudMsg')).toContainText('2 e-mails par heure');
   sb.db.limite = false;
   await page.click('#sendCode');
-  await expect(page.locator('#cloudMsg')).toContainText('E-mail envoyé à pilote@esam.test');
+  await expect(page.locator('#cloudMsg')).toContainText('Lien envoyé à pilote@esam.test');
   await page.fill('#cloudCode', '000000');
   await page.click('#verifyCode');
   await expect(page.locator('#cloudMsg')).toContainText('Code incorrect ou expiré');

@@ -111,7 +111,7 @@ test('historique : recherche sans accents, filtres par état et par année, cons
   // Résumé de la fiche dans la liste
   await page.click('[data-annee=""]');
   await expect(page.locator('[data-id="' + FICHES[0].debrief_id + '"] .card-m')).toContainText(
-    "Apport : Localisation de l'animal ; Quasi-incident"
+    "Apport : Localisation de l'animal · Quasi-incident"
   );
   await expect(page.locator('[data-id="' + FICHES[2].debrief_id + '"] .card-m')).toContainText('Non engagé');
 });
@@ -178,7 +178,7 @@ test('synchronisation : une fiche saisie sur un appareil arrive sur l’autre, m
   // A supprime : la suppression est transmise, B la retire
   await a.page.click('#homeBtn');
   await a.page.locator('#ficheList').getByRole('button', { name: 'Supprimer' }).click();
-  await a.page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await a.page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(a.page.locator('#ficheList')).toHaveCount(0);
   await expect.poll(() => sb.db.rows[id].supprime).toBe(true);
   expect(sb.db.rows[id].data).toBeNull();
@@ -190,7 +190,7 @@ test('synchronisation : une fiche saisie sur un appareil arrive sur l’autre, m
   // Déconnexion : plus aucun appel, les fiches restent
   await a.page.click('#accountBtn');
   await a.page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await a.page.getByRole('button', { name: 'Confirmer la déconnexion' }).click();
+  await a.page.locator('.confirm-box').getByRole('button', { name: 'Se déconnecter' }).click();
   await expect(a.page.locator('#cloudEmail')).toBeVisible();
   await a.ctx.close();
   await b.ctx.close();

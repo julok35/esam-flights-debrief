@@ -2,7 +2,7 @@
  * fonctions de mise à jour (reg) au lieu de tout redessiner, pour garder le focus et la position dans la page.
  * Les blocs dont la structure change (fiches F7, capacités F14, remarques) se redessinent seuls quand il le faut. */
 import * as M from './model.js';
-import { h, toast } from './util.js';
+import { h, ic, toast } from './util.js';
 import { currentPosition } from './geo.js';
 import { estimationTexte } from './markdown.js';
 import { incoherenceC1F7, incoherenceC2F9, pluriel } from './coherence.js';
@@ -61,8 +61,11 @@ function itemBinding(ctx, key, id, sub) {
 
 function chips(ctx, field, options, b, labelId, reg) {
   var one = field.type === 'single' || field.type === 'flag';
-  var group = h('div', { class: 'chips', role: 'group', 'aria-labelledby': labelId });
-  var btns = options.map(function (o) {
+  // Choix unique : pastilles en pilule ; plusieurs choix possibles : coins carrés, comme une case à cocher
+  var group = h('div', { class: 'chips' + (one ? '' : ' multi'), role: 'group', 'aria-labelledby': labelId });
+  var btns = options.map(function (o, i) {
+    // Une option exclusive (« Rien », « Non engagé ») efface les autres : elle commence une nouvelle rangée
+    if (o.exclusive && i > 0 && !options[i - 1].exclusive) group.appendChild(h('span', { class: 'chips-sep' }));
     var btn = h(
       'button',
       {
@@ -127,6 +130,7 @@ function slider(ctx, field, b, labelId, reg) {
     if (!unset && String(v) !== input.value) input.value = v;
     if (unset) input.value = field.min;
     input.setAttribute('aria-valuetext', unset ? 'Non renseigné' : v + ' ' + field.unit);
+    input.style.setProperty('--part', (unset ? 0 : (100 * (v - field.min)) / (field.max - field.min)) + '%');
     wrap.classList.toggle('unset', unset);
     out.textContent = unset ? 'Non renseigné' : v + ' ' + field.unit;
     input.disabled = ctx.readOnly();
@@ -147,18 +151,22 @@ function counter(ctx, field, b, labelId, reg) {
     b.set(n);
     ctx.commit();
   }
-  var minus = h('button', { type: 'button', class: 'ct-btn', 'aria-label': 'Moins', onclick: () => step(-1) }, '-');
-  var plus = h('button', { type: 'button', class: 'ct-btn', 'aria-label': 'Plus', onclick: () => step(1) }, '+');
+  var minus = h(
+    'button',
+    { type: 'button', class: 'ct-btn', 'aria-label': 'Moins', onclick: () => step(-1) },
+    ic('minus')
+  );
+  var plus = h('button', { type: 'button', class: 'ct-btn', 'aria-label': 'Plus', onclick: () => step(1) }, ic('plus'));
   reg.push(function () {
     var v = b.get();
     var unset = v === undefined || v === null;
-    val.textContent = unset ? '-' : String(v) + (field.unit ? ' ' + field.unit : '');
+    val.textContent = unset ? 'Non renseigné' : String(v) + (field.unit ? ' ' + field.unit : '');
     val.classList.toggle('unset', unset);
     var ro = ctx.readOnly();
     minus.disabled = ro || (!unset && v <= field.min);
     plus.disabled = ro || (!unset && v >= field.max);
   });
-  return h('div', { class: 'counter' + (field.unit ? ' unit' : '') }, minus, val, plus);
+  return h('div', { class: 'counter' }, minus, val, plus);
 }
 
 /** Texte libre : enregistré en continu (dictée du clavier possible). editable : remarques, modifiables par tous. */
@@ -250,44 +258,58 @@ function grid(ctx, field, reg) {
   return h(
     'div',
     { class: 'grid' },
-    h('p', { class: 'hint' }, 'Valeurs par défaut en pointillé : touche une valeur pour la confirmer ou la changer.'),
+    h('p', { class: 'hint' }, 'En pointillé : valeur par défaut, à confirmer ou à changer.'),
     rows.map(function (x) {
       return x.row;
     })
   );
 }
 
-function confirmButton(label, confirmLabel, onConfirm, isDisabled) {
+/**
+ * Bouton à confirmation intégrée à la page. À la demande, « Annuler » prend la place du bouton d'origine et reçoit
+ * le focus : un double appui annule au lieu de confirmer. opts : icone (bouton à icône seule, label lu par les
+ * lecteurs d'écran), classe (style du bouton d'origine), detail (conséquence écrite au-dessus des deux boutons).
+ */
+function confirmButton(label, confirmLabel, onConfirm, isDisabled, opts) {
+  opts = opts || {};
   var wrap = h('div', { class: 'confirm' });
   var ask = h(
     'button',
     {
       type: 'button',
-      class: 'btn sec small',
+      class: opts.classe || (opts.icone ? 'btn sec icone' : 'btn ter'),
+      'aria-label': opts.icone ? label : null,
+      title: opts.icone ? label : null,
       onclick: function () {
         if (isDisabled && isDisabled()) return;
         ask.hidden = true;
         box.hidden = false;
-        yes.focus();
+        wrap.classList.add('open');
+        var d = typeof opts.detail === 'function' ? opts.detail() : opts.detail;
+        detail.textContent = d || '';
+        detail.hidden = !d;
+        no.focus();
       }
     },
-    label
+    opts.icone ? ic(opts.icone) : label
   );
-  var yes = h('button', { type: 'button', class: 'btn danger small', onclick: onConfirm }, confirmLabel);
+  var yes = h('button', { type: 'button', class: 'btn danger', onclick: onConfirm }, confirmLabel);
   var no = h(
     'button',
     {
       type: 'button',
-      class: 'btn sec small',
+      class: 'btn sec',
       onclick: function () {
         box.hidden = true;
         ask.hidden = false;
+        wrap.classList.remove('open');
         ask.focus();
       }
     },
     'Annuler'
   );
-  var box = h('span', { class: 'confirm-box', hidden: true }, yes, no);
+  var detail = h('p', { class: 'confirm-d', hidden: true });
+  var box = h('div', { class: 'confirm-box', hidden: true }, detail, no, yes);
   wrap.appendChild(ask);
   wrap.appendChild(box);
   wrap._ask = ask;
@@ -311,7 +333,8 @@ function repeat(ctx, field, reg) {
         ctx.commit();
       }
     },
-    '+ ' + field.addLabel
+    ic('plus'),
+    field.addLabel
   );
   function build(items) {
     list.textContent = '';
@@ -320,15 +343,16 @@ function repeat(ctx, field, reg) {
       var head = h('h4', { class: 'rep-t' }, field.itemLabel + ' ' + (i + 1));
       var del = confirmButton(
         'Supprimer',
-        'Confirmer la suppression',
+        'Supprimer définitivement',
         function () {
           M.removeItem(q, ctx.fiche(), field.key, it.id);
           ctx.commit();
         },
-        ctx.readOnly
+        ctx.readOnly,
+        { icone: 'corbeille' }
       );
       var card = h('div', { class: 'rep-card', 'data-item': it.id }, h('div', { class: 'rep-h' }, head, del));
-      if (it.seed) card.appendChild(h('p', { class: 'hint' }, 'Ouvert depuis le debrief à chaud (C1).'));
+      if (it.seed) card.appendChild(h('p', { class: 'hint' }, 'Signalé à chaud (C1).'));
       field.fields.forEach(function (sf) {
         card.appendChild(fieldBlock(ctx, sf, itemBinding(ctx, field.key, it.id, sf.key), inner, null));
       });
@@ -474,15 +498,6 @@ function fieldBlock(ctx, field, b, reg, visKey) {
   return wrap;
 }
 
-// Titre combiné (date, animaux, espèce, lieu), recalculé à chaque saisie de l'en-tête
-function titrePreview(ctx, reg) {
-  var t = h('strong', { id: 'ficheTitre' });
-  reg.push(function () {
-    t.textContent = M.ficheTitre(ctx.q, ctx.fiche());
-  });
-  return h('p', { class: 'titre' }, 'Titre : ', t);
-}
-
 /**
  * Remplit un champ avec la position du téléphone. silent : préremplissage à la création, sans message d'erreur
  * et sans écraser ce qui a été saisi entre-temps.
@@ -494,7 +509,7 @@ export function fillPosition(ctx, key, silent) {
       if (ctx.fiche() !== f || ctx.readOnly() || (silent && f.answers[key])) return;
       M.setValue(ctx.q, f, key, pos);
       ctx.commit();
-      if (!silent) toast('Position du téléphone reprise.');
+      if (!silent) toast('Position reprise.');
     },
     function (e) {
       if (!silent) toast(e.message);
@@ -507,7 +522,7 @@ function positionButton(ctx, key, reg) {
     'button',
     {
       type: 'button',
-      class: 'btn sec small',
+      class: 'btn sec',
       'data-geo': key,
       onclick: function () {
         if (ctx.readOnly()) return;
@@ -515,14 +530,14 @@ function positionButton(ctx, key, reg) {
         b.textContent = 'Position en cours...';
         fillPosition(ctx, key, false).then(function () {
           b.disabled = ctx.readOnly();
-          b.textContent = 'Utiliser ma position';
+          b.textContent = 'Ma position';
         });
       }
     },
-    'Utiliser ma position'
+    'Ma position'
   );
   reg.push(function () {
-    if (b.textContent === 'Utiliser ma position') b.disabled = ctx.readOnly();
+    if (b.textContent === 'Ma position') b.disabled = ctx.readOnly();
   });
   return b;
 }
@@ -532,12 +547,11 @@ export function renderEntete(ctx, reg) {
     'section',
     { class: 'q entete', id: 'q-entete' },
     h('h2', { class: 'q-t' }, 'Fiche'),
-    titrePreview(ctx, reg),
     ctx.q.entete.map(function (f) {
       var id = nid('e');
       return h(
         'div',
-        { class: 'f', 'data-key': f.key },
+        { class: 'f f-' + f.key, 'data-key': f.key },
         h('label', { class: 'f-l', for: id }, f.l, f.aide ? h('small', null, ' (' + f.aide.toLowerCase() + ')') : null),
         textInput(ctx, f, topBinding(ctx, f.key), id, reg),
         f.defaut === 'position' ? positionButton(ctx, f.key, reg) : null
@@ -581,7 +595,7 @@ function alerteC1F7(ctx, reg) {
   var txt = h('p', null);
   var suppr = h('button', {
     type: 'button',
-    class: 'btn danger small',
+    class: 'btn danger',
     id: 'c1f7Suppr',
     onclick: function () {
       if (ctx.readOnly()) return;
@@ -594,7 +608,7 @@ function alerteC1F7(ctx, reg) {
     'button',
     {
       type: 'button',
-      class: 'btn small',
+      class: 'btn',
       id: 'c1f7Garder',
       onclick: function () {
         if (ctx.readOnly()) return;
@@ -644,7 +658,7 @@ function alerteC2F9(ctx, reg) {
         'button',
         {
           type: 'button',
-          class: 'btn small',
+          class: 'btn',
           id: 'revoirC2',
           onclick: function () {
             if (ctx.goQuestion) ctx.goQuestion('chaud', 'C2');
@@ -682,7 +696,8 @@ export function renderRemarks(ctx, phaseId, reg) {
         if (ta) ta.focus();
       }
     },
-    '+ Ajouter une remarque'
+    ic('plus'),
+    'Ajouter une remarque'
   );
   reg.push(function () {
     var rems = ctx.fiche().remarques[phaseId] || [];
@@ -734,7 +749,7 @@ export function renderRemarks(ctx, phaseId, reg) {
             choix ? chips(free, { type: 'single' }, ctx.q.roles, roleB, lid, inner) : null,
             h('label', { class: 'f-l', for: tid }, 'Remarque'),
             textInput(free, { type: 'text', multiline: true }, txtB, tid, inner, true),
-            confirmButton('Supprimer la remarque', 'Confirmer la suppression', function () {
+            confirmButton('Supprimer la remarque', 'Supprimer définitivement', function () {
               M.removeRemark(q, ctx.fiche(), phaseId, r.id);
               ctx.commit();
             })
@@ -745,19 +760,14 @@ export function renderRemarks(ctx, phaseId, reg) {
     inner.forEach(function (u) {
       u();
     });
+    // Sans remarque, le bouton suffit : le titre et l'aide n'apparaissent qu'avec la première
+    titre.hidden = aide.hidden = !rems.length && !choix;
   });
-  return h(
-    'section',
-    { class: 'q remarks', 'data-remarks': phaseId },
-    h('h2', { class: 'q-t' }, choix ? 'Remarques du second' : 'Remarques'),
-    h(
-      'p',
-      { class: 'hint' },
-      choix
-        ? 'Copilote, auxiliaire ou autre : ce que tu as vu, sans modifier les réponses du pilote.'
-        : 'Facultatif : ce que tu veux ajouter sur cette phase.'
-    ),
-    list,
-    add
+  var titre = h('h2', { class: 'q-t' }, choix ? 'Remarques du second' : 'Remarques');
+  var aide = h(
+    'p',
+    { class: 'hint' },
+    choix ? 'Ce que tu as vu, sans modifier les réponses du pilote.' : 'Facultatif.'
   );
+  return h('section', { class: 'q remarks', 'data-remarks': phaseId }, titre, aide, list, add);
 }

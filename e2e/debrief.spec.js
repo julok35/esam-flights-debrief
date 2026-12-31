@@ -145,7 +145,7 @@ test('5. une catégorie cochée en C1 ouvre une fiche F7 ; « ajouter » en cré
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0).locator('[data-key="categorie"] [aria-pressed="true"]')).toHaveText(/Obstacle/);
   await expect(cards.nth(1).locator('[data-key="categorie"] [aria-pressed="true"]')).toHaveText(/Énergie/);
-  await page.getByRole('button', { name: '+ Ajouter un quasi-incident' }).click();
+  await page.getByRole('button', { name: 'Ajouter un quasi-incident' }).click();
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(2).locator('[aria-pressed="true"]')).toHaveCount(0);
   await expect(cards.nth(2).locator('textarea')).toHaveValue('');
@@ -197,7 +197,7 @@ test('7. hors pilote, réponses du pilote en lecture seule, remarques modifiable
   var f1 = page.locator('#q-F1 [data-v="tout-pret"]');
   await expect(f1).toBeDisabled();
   await expect(page.locator('#q-F1 textarea')).toBeDisabled();
-  await page.getByRole('button', { name: '+ Ajouter une remarque' }).click();
+  await page.getByRole('button', { name: 'Ajouter une remarque' }).click();
   var rem = page.locator('.rem-card textarea');
   await expect(rem).toBeEditable();
   await rem.fill('Batteries à recharger la veille');
@@ -301,7 +301,6 @@ test("titre combiné affiché dans la fiche, l'accueil et la note", async ({ pag
   await page.fill('[data-key="espece"] input', 'Chien');
   await page.fill('[data-key="lieu"] input', 'Lac Blanc');
   var t = /^\d{2}\/\d{2}\/\d{4} - Rex, Max - Chien - Lac Blanc$/;
-  await expect(page.locator('#ficheTitre')).toHaveText(t);
   await expect(page.locator('.fbar-t strong')).toHaveText(t);
   var md = await exportText(page);
   expect(frontmatter(md).titre).toMatch(t);
@@ -316,11 +315,11 @@ test('espèce préremplie avec chien, lieu prérempli avec la position du télé
   await newFiche(page);
   await expect(page.locator('[data-key="espece"] input')).toHaveValue('Chien');
   await expect(page.locator('[data-key="lieu"] input')).toHaveValue('45.12346, 5.87654');
-  await expect(page.locator('#ficheTitre')).toHaveText(/ - Chien - 45\.12346, 5\.87654$/);
+  await expect(page.locator('.fbar-t strong')).toHaveText(/ - Chien - 45\.12346, 5\.87654$/);
   // Champs libres : modifiables, et le bouton reprend la position à la demande
   await page.fill('[data-key="espece"] input', 'Chat');
   await page.fill('[data-key="lieu"] input', 'Lac Blanc');
-  await expect(page.locator('#ficheTitre')).toHaveText(/ - Chat - Lac Blanc$/);
+  await expect(page.locator('.fbar-t strong')).toHaveText(/ - Chat - Lac Blanc$/);
   await context.setGeolocation({ latitude: 45.2, longitude: 5.9 });
   await page.click('[data-geo="lieu"]');
   await expect(page.locator('[data-key="lieu"] input')).toHaveValue('45.20000, 5.90000');
@@ -355,7 +354,7 @@ test('suppression avec confirmation dans la page, enregistrement après recharge
   page.on('dialog', () => (dialogs += 1));
   await page.locator('#ficheList').getByRole('button', { name: 'Supprimer' }).click();
   await expect(page.locator('#ficheList .card')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
+  await page.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(page.locator('#ficheList')).toHaveCount(0);
   expect(dialogs).toBe(0);
 });

@@ -105,7 +105,7 @@ test('fiche 2.0 : modifiable (durée de vol non demandée, autres réponses modi
 test('fiche 2.0 : statistiques (quasi-incident, volume saisi, fiches à vérifier)', () => {
   var st = computeStats(q, [fiche20()]);
   assert.equal(kpi(st, 'quasi').v, '100 %');
-  assert.equal(kpi(st, 'quasi').detail, '1 sur 1 renseignés');
+  assert.equal(kpi(st, 'quasi').detail, '1 sur 1 renseigné');
   var vol = bloc(st, 'F12', 'Volume enregistré (saisi en version 2.0, sinon estimé)');
   assert.equal(vol.n, 1);
   assert.equal(vol.moy, 64);
