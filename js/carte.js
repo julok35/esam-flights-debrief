@@ -163,7 +163,11 @@ function depot() {
     h(
       'div',
       { class: 'grp long' },
-      h('button', { type: 'button', class: 'btn', onclick: () => choisir.click() }, 'Choisir les fichiers'),
+      h(
+        'button',
+        { type: 'button', class: 'btn', id: 'btnFichiers', onclick: () => choisir.click() },
+        'Choisir les fichiers'
+      ),
       h(
         'button',
         { type: 'button', class: 'btn sec', id: 'btnDossier', onclick: () => dossier.click() },
@@ -269,6 +273,8 @@ function masquer(liste) {
 function recapituler() {
   var r = $('recu');
   r.textContent = '';
+  // Un seul bouton principal : « Voir la carte » dès que des vols sont lus
+  $('btnFichiers').classList.toggle('sec', vols.length > 0);
   var avis = fichiers.refus.slice();
   vols.forEach(function (v) {
     var e = C.ecartHorloge(v);
@@ -493,6 +499,7 @@ function accueil(ficheId) {
   fichiers = { srts: [], logs: [], refus: [] };
   vols = [];
   $('recu').textContent = '';
+  $('btnFichiers').classList.remove('sec');
   masquer(['titre', 'etat', 'carte', 'lecture', 'lien', 'vols', 'plus']);
   zones.depot.hidden = false;
   pourFiche = ficheId || null;
